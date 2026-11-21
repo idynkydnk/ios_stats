@@ -331,7 +331,10 @@ struct SiteRootView: View {
                 isError: recapIsError,
                 actionTitle: recapReadyURL == nil ? nil : "Open recap",
                 onAction: {
-                    if let recapReadyURL { recapToOpen = SiteRecapPresentation(url: recapReadyURL) }
+                    guard let recapReadyURL else { return }
+                    recapToOpen = SiteRecapPresentation(url: recapReadyURL)
+                    self.recapStatus = nil
+                    self.recapReadyURL = nil
                 },
                 onDismiss: { self.recapStatus = nil })
                 .padding(.horizontal, 12)
