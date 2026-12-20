@@ -9,13 +9,19 @@ enum SiteRecapReaderStyle {
         let muted = light ? "#596579" : "#9ba7b6"
         let line = light ? "rgba(23,32,51,.10)" : "rgba(255,255,255,.10)"
         let css = """
-        .recap-share-bar,.recap-menu-fab { display:none!important; }
-        html.stats-app-reader {
+        /* The native toolbar handles navigation and sharing. Keep creator tools available. */
+        .stats-app-reader :is(.recap-masthead, .recap-share-bar, .recap-menu-fab, #menu-sidebar, #menu-overlay) {
+          display:none!important;
+        }
+        .stats-app-reader .recap-creator-tools { margin-block:12px 0; }
+        html:root.stats-app-reader {
           color-scheme: \(light ? "light" : "dark");
           --recap-bg: \(cssColor(appearance.background));
           --recap-panel: \(cssColor(appearance.panel));
           --recap-text: \(text); --recap-muted: \(muted);
           --recap-accent: \(cssColor(appearance.accent)); --recap-line: \(line);
+          --recap-win: \(light ? "#00675e" : "#67dcc4");
+          --recap-loss: \(light ? "#b3392f" : "#ff978a");
           --sr-bg: var(--recap-bg); --sr-panel: var(--recap-panel);
           --sr-text: var(--recap-text); --sr-muted: var(--recap-muted);
           --sr-accent: var(--recap-accent); --sr-line: var(--recap-line);
@@ -26,21 +32,42 @@ enum SiteRecapReaderStyle {
           font-family:-apple-system,BlinkMacSystemFont,sans-serif!important;
           font-size:\(readingSize)px; line-height:1.6;
         }
-        .stats-app-reader .recap-page { padding:20px 0 32px; }
+        .stats-app-reader .recap-page {
+          width:100%; max-width:728px; margin-inline:auto;
+          padding:12px 0 max(32px, env(safe-area-inset-bottom));
+        }
         .stats-app-reader .recap-page > section[aria-labelledby="recap-subscription-heading"],
         .stats-app-reader .recap-page > p:last-child { display:none; }
-        .stats-app-reader .recap-body > :not(.hero-image-card) {
-          width:calc(100% - 36px); max-width:680px;
+        /* Inset the text and artwork once, including older recaps without a lead. */
+        .stats-app-reader .recap-body > :not(.hero-image-card, .recap-lead),
+        .stats-app-reader .recap-lead > :is(.recap-headline, .summary-text) {
+          width:calc(100% - 36px); max-width:680px; margin-inline:auto;
+        }
+        .stats-app-reader .recap-lead {
+          display:flex; flex-direction:column; gap:8px; max-width:none;
+        }
+        .stats-app-reader .recap-results {
+          grid-template-columns:minmax(0, 1fr); gap:24px; margin-block:24px;
         }
         .stats-app-reader .recap-body h1 {
           color:var(--recap-text)!important; text-align:left; font-weight:750;
           font-size:\(readingSize * 1.65)px; line-height:1.18; letter-spacing:-.6px;
           margin:4px auto 24px; overflow-wrap:anywhere;
         }
+        .stats-app-reader .recap-dateline { margin:0 0 8px; }
+        .stats-app-reader .recap-headline h1 { margin:0; }
+        .stats-app-reader .recap-jumps {
+          margin:2px 0 0; padding:0; gap:0 16px; border:0;
+        }
+        .stats-app-reader .recap-jumps a {
+          color:var(--recap-win); font-size:\(max(14, readingSize * 0.85))px;
+          min-height:44px; padding:0; line-height:1.25;
+        }
         .stats-app-reader .recap-body .hero-image-card {
           width:calc(100% - 24px); max-width:704px; margin:0 auto 24px;
           overflow:hidden; border-radius:\(appearance.style.radius(18))px;
         }
+        .stats-app-reader .recap-lead .hero-image-card { margin-block:0 8px; }
         .stats-app-reader .recap-body .hero-image-card img,
         .stats-app-reader .recap-body video { display:block; width:100%; height:auto; }
         .stats-app-reader .recap-body .card:not(.hero-image-card) {
