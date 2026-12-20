@@ -94,7 +94,7 @@ nonisolated struct SiteSharedStats: Equatable {
 
 /// Match the website's apple-app-site-association file and pass only typed
 /// destinations to the app. Never use an incoming path as an API endpoint.
-nonisolated struct SiteSharedLink: Identifiable {
+nonisolated struct SiteSharedLink: Identifiable, Hashable {
     enum Destination: Equatable {
         case browse(SiteSharedStats)
         case recap(String), flyer(String)
@@ -105,6 +105,20 @@ nonisolated struct SiteSharedLink: Identifiable {
     let id = UUID()
     let url: URL
     let destination: Destination
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
+    /// Push linked results onto the recap’s stack. Article anchors, creator
+    /// tools and downloads remain in the full recap page.
+    static func recapResult(from page: URL, to target: URL, origin: URL) -> Self? {
+        guard case .recap = Self(page, origin: origin)?.destination,
+              let link = Self(target, origin: origin) else { return nil }
+        switch link.destination {
+        case .browse, .season: return link
+        default: return nil
+        }
+    }
 
     var stats: SiteSharedStats? {
         if case .browse(let stats) = destination { return stats }

@@ -1665,8 +1665,8 @@ struct SiteRecapsView: View {
                 ForEach(items) { recap in
                     if let url = recap.publicURL {
                         NavigationLink {
-                            SiteRecapPageView(title: "AI Recap", url: url, contentAuthor: recap.username,
-                                              onChanged: { Task { await load() } })
+                            SiteRecapPageView.aiRecap(url: url, contentAuthor: recap.username,
+                                                      onChanged: { Task { await load() } })
                         } label: {
                             recapCard(recap)
                         }

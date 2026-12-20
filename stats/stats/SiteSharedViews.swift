@@ -50,29 +50,47 @@ struct SiteSharedStatsDestination: View {
     }
 }
 
-struct SiteSharedPublication: Decodable {
-    struct Table: Decodable {
-        struct Row: Decodable {
-            let cells: [String]
-            let playerUrl: String?
-        }
-        let title: String
-        let headers: [String]
-        let rows: [Row]
-    }
+struct SiteSharedDestination: View {
+    let link: SiteSharedLink
+    @ObservedObject private var auth = SiteAuthManager.shared
 
+    var body: some View {
+        if link.requiresSignIn && !auth.isLoggedIn {
+            LoginView()
+        } else {
+            switch link.destination {
+            case .browse(let selection):
+                SiteSharedStatsDestination(selection: selection)
+            case .season(let id, let shared, let group, let player):
+                if let player, !player.isEmpty {
+                    SiteSeasonPlayerView(seasonID: id, groupID: group ?? "", name: player, shared: shared)
+                } else {
+                    SiteSeasonDetailView(id: id, shared: shared, group: group)
+                }
+            case .recap: SiteRecapPageView.aiRecap(url: link.url)
+            case .flyer(let id): SiteSharedFlyerView(shareID: id, url: link.url)
+            case .recaps(let page): SiteRecapsView(firstPage: page)
+            case .flyers: SiteFlyersView()
+            case .seasons: SiteSeasonsView()
+            case .summary: SiteAISummaryView()
+            case .players: SitePlayersView()
+            case .tournaments: SiteTournamentsView()
+            }
+        }
+    }
+}
+
+struct SiteSharedPublication: Decodable {
     let title: String
     let username: String?
     let imageUrl: String?
     let body: String
-    let tables: [Table]
 }
 
-struct SiteSharedPublicationView: View {
+private struct SiteSharedFlyerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.siteAppearance) private var appearance
     @ObservedObject private var auth = SiteAuthManager.shared
-    let kind: String
     let shareID: String
     let url: URL
     @State private var publication: SiteSharedPublication?
@@ -97,11 +115,8 @@ struct SiteSharedPublicationView: View {
                     if !publication.body.isEmpty {
                         Text(publication.body).lineSpacing(4).textSelection(.enabled)
                     }
-                    if kind == "flyer", let download = SitePublicLink.flyerDownload(shareID) {
+                    if let download = SitePublicLink.flyerDownload(shareID) {
                         SiteSaveFlyerPictureButton(imageURL: download)
-                    }
-                    ForEach(Array(publication.tables.enumerated()), id: \.offset) { _, table in
-                        results(table)
                     }
                 } else if let error {
                     Text(error).foregroundStyle(.secondary)
@@ -115,17 +130,17 @@ struct SiteSharedPublicationView: View {
             .frame(maxWidth: .infinity)
         }
         .background(appearance.background)
-        .navigationTitle(kind == "flyer" ? "Flyer" : "AI Recap")
+        .navigationTitle("Flyer")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let publication {
                 ToolbarItem(placement: .primaryAction) {
-                    SiteContentSafetyControls(kind: kind, shareId: shareID, username: publication.username,
+                    SiteContentSafetyControls(kind: "flyer", shareId: shareID, username: publication.username,
                                               onBlocked: { dismiss() })
                 }
                 if auth.isLoggedIn && (auth.isAdmin || auth.username?.lowercased() == publication.username?.lowercased()) {
                     ToolbarItem(placement: .primaryAction) {
-                        SiteAIItemControls(kind: kind, shareId: shareID,
+                        SiteAIItemControls(kind: "flyer", shareId: shareID,
                                            onChanged: { revision = UUID() }, onDeleted: { dismiss() })
                     }
                 }
@@ -138,57 +153,11 @@ struct SiteSharedPublicationView: View {
         .refreshable { await load() }
     }
 
-    private func results(_ table: SiteSharedPublication.Table) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(table.title).font(.headline)
-            ScrollView(.horizontal) {
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
-                    GridRow {
-                        ForEach(Array(table.headers.enumerated()), id: \.offset) { _, title in
-                            Text(title).font(.caption.bold()).foregroundStyle(.secondary)
-                        }
-                    }
-                    ForEach(Array(table.rows.enumerated()), id: \.offset) { _, row in
-                        GridRow {
-                            ForEach(Array(row.cells.enumerated()), id: \.offset) { index, text in
-                                if index == 1, let raw = row.playerUrl, let url = SitePublicLink.absolute(raw),
-                                   let link = SiteSharedLink(url, origin: PythonAnywhereClient.shared.baseURL) {
-                                    playerLink(link, text: text)
-                                } else {
-                                    Text(text).monospacedDigit()
-                                }
-                            }
-                        }
-                    }
-                }
-                .font(.subheadline)
-                .padding(.bottom, 6)
-            }
-        }
-        .padding()
-        .modifier(SiteCardSurface())
-    }
-
-    @ViewBuilder private func playerLink(_ link: SiteSharedLink, text: String) -> some View {
-        switch link.destination {
-        case .browse(let selection):
-            NavigationLink(text) {
-                SiteSharedStatsDestination(selection: selection)
-                    .environment(\.sharedStats, selection)
-            }
-        case .season(let id, let shared, let group, let player):
-            NavigationLink(text) {
-                SiteSeasonPlayerView(seasonID: id, groupID: group ?? "", name: player ?? text, shared: shared)
-            }
-        default: Text(text)
-        }
-    }
-
     private func load() async {
         let ticket = revision
         error = nil
         do {
-            let result = try await PythonAnywhereClient.shared.publication(kind: kind, id: shareID)
+            let result = try await PythonAnywhereClient.shared.publication(kind: "flyer", id: shareID)
             guard !Task.isCancelled, ticket == revision else { return }
             publication = result
         } catch {

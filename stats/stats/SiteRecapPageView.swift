@@ -16,11 +16,20 @@ struct SiteRecapPageView: View {
     @State private var currentURL: URL?
     @State private var reloadID = UUID()
     @State private var editableShareId: String?
+    @State private var sharedAuthor: String?
+    @State private var linkedResult: SiteSharedLink?
+
+    // The library, incoming links and the recap-ready banner all present
+    // the same styled article, including its images and score tables.
+    static func aiRecap(url: URL, contentAuthor: String? = nil, onChanged: @escaping () -> Void = {}) -> Self {
+        Self(title: "AI Recap", url: url, contentAuthor: contentAuthor, onChanged: onChanged)
+    }
 
     var body: some View {
         ZStack {
             SiteInAppWebView(url: url, appearance: appearance, readingSize: readingSize,
-                             isLoading: $loading, loadError: $loadError, currentURL: $currentURL)
+                             isLoading: $loading, loadError: $loadError, currentURL: $currentURL,
+                             linkedResult: $linkedResult)
                 .id(reloadID)
             if loading {
                 ProgressView("Loading…")
@@ -29,6 +38,10 @@ struct SiteRecapPageView: View {
             }
         }
         .background(appearance.background)
+        .navigationDestination(item: $linkedResult) { link in
+            SiteSharedDestination(link: link)
+                .environment(\.sharedStats, link.stats)
+        }
         .navigationTitle((currentURL ?? url).path.hasPrefix("/recap/") ? "AI Recap" : title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(appearance.background, for: .navigationBar)
@@ -39,7 +52,7 @@ struct SiteRecapPageView: View {
                parts.count == 2, ["recap", "flyer"].contains(parts[0]) {
                 ToolbarItem(placement: .primaryAction) {
                     SiteContentSafetyControls(kind: parts[0], shareId: parts[1],
-                        username: page.path == url.path ? contentAuthor : nil,
+                        username: page.path == url.path ? (contentAuthor ?? sharedAuthor) : nil,
                         onBlocked: { onChanged(); dismiss() })
                 }
             }
@@ -56,6 +69,16 @@ struct SiteRecapPageView: View {
                         .labelStyle(.titleAndIcon)
                 }
             }
+        }
+        .task(id: url) {
+            // A direct link has no library row. Resolve the author for Block
+            // independently so this lookup never delays or replaces the article.
+            sharedAuthor = nil
+            let client = PythonAnywhereClient.shared
+            guard contentAuthor == nil,
+                  case .recap(let id) = SiteSharedLink(url, origin: client.baseURL)?.destination else { return }
+            let author = try? await client.publication(kind: "recap", id: id).username
+            if !Task.isCancelled { sharedAuthor = author }
         }
         .task(id: currentURL ?? url) {
             editableShareId = nil
@@ -90,9 +113,10 @@ private struct SiteInAppWebView: UIViewRepresentable {
     @Binding var isLoading: Bool
     @Binding var loadError: String?
     @Binding var currentURL: URL?
+    @Binding var linkedResult: SiteSharedLink?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(isLoading: $isLoading, loadError: $loadError, currentURL: $currentURL)
+        Coordinator(isLoading: $isLoading, loadError: $loadError, currentURL: $currentURL, linkedResult: $linkedResult)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -135,6 +159,7 @@ private struct SiteInAppWebView: UIViewRepresentable {
         var isLoading: Binding<Bool>
         var loadError: Binding<String?>
         var currentURL: Binding<URL?>
+        let linkedResult: Binding<SiteSharedLink?>
         private var loadedURL: URL?
         private var styleScript: String?
         private var pendingConfirmation: SiteWebConfirmation?
@@ -150,10 +175,12 @@ private struct SiteInAppWebView: UIViewRepresentable {
             webView.evaluateJavaScript(script, completionHandler: nil)
         }
 
-        init(isLoading: Binding<Bool>, loadError: Binding<String?>, currentURL: Binding<URL?>) {
+        init(isLoading: Binding<Bool>, loadError: Binding<String?>, currentURL: Binding<URL?>,
+             linkedResult: Binding<SiteSharedLink?>) {
             self.isLoading = isLoading
             self.loadError = loadError
             self.currentURL = currentURL
+            self.linkedResult = linkedResult
         }
 
         func load(_ url: URL, in webView: WKWebView) {
@@ -263,6 +290,14 @@ private struct SiteInAppWebView: UIViewRepresentable {
                 guard SiteWebAuthentication.isSameOrigin(url, as: PythonAnywhereClient.shared.baseURL) else {
                     UIApplication.shared.open(url)
                     decisionHandler(.cancel)
+                    return
+                }
+                if navigationAction.navigationType == .linkActivated,
+                   navigationAction.sourceFrame.isMainFrame, navigationAction.targetFrame?.isMainFrame != false,
+                   navigationAction.request.httpMethod == "GET", let page = webView.url,
+                   let link = SiteSharedLink.recapResult(from: page, to: url, origin: PythonAnywhereClient.shared.baseURL) {
+                    decisionHandler(.cancel)
+                    linkedResult.wrappedValue = link
                     return
                 }
                 let authorized = SiteWebAuthentication.request(navigationAction.request, baseURL: PythonAnywhereClient.shared.baseURL,

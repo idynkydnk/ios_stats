@@ -70,6 +70,24 @@ struct SharedLinkTests {
             precondition(item.destination == expected, path)
             precondition(item.requiresSignIn == [.players, .summary, .tournaments].contains(expected))
         }
+        let article = link("/recap/abc_-123/?m=picture&t=11#games")
+        precondition(article.destination == .recap("abc_-123") && !article.requiresSignIn)
+        let playerLink = link("/player/2026/Jos%C3%A9%20Jr./?view=signed&division=women&location=Beach+Park")
+        let seasonLink = link("/season/s/token/?group=doubles%3Aopen&player=Alex+Jones")
+        for target in [playerLink, seasonLink, link("/stats/2026/?view=signed"), link("/games/2026/?page=4")] {
+            let result = SiteSharedLink.recapResult(from: article.url, to: target.url, origin: origin)
+            precondition(result?.destination == target.destination && result?.url == target.url)
+        }
+        for path in ["/recap/abc_-123/#player-stats", "/recap/abc_-123/#games", "/recap/abc_-123/#season-stats",
+                     "/recap/abc_-123/?published=1", "/recap/abc_-123/instagram.zip", "/flyer/abc/", "/login"] {
+            let target = URL(string: origin.absoluteString + path)!
+            precondition(SiteSharedLink.recapResult(from: article.url, to: target, origin: origin) == nil, path)
+        }
+        let foreign = URL(string: "https://example.org/player/2026/Alex/")!
+        precondition(SiteSharedLink.recapResult(from: article.url, to: foreign, origin: origin) == nil)
+        precondition(SiteSharedLink.recapResult(from: foreign, to: playerLink.url, origin: origin) == nil)
+        precondition(SiteSharedLink.recapResult(from: link("/flyer/abc/").url, to: playerLink.url, origin: origin) == nil)
+
         let blocked = [
             "/login", "/logout", "/admin/", "/api/doubles/stats", "/edit/2/",
             "/delete/9/", "/links", "/static/image.png", "/recap/", "/recap/x/og.jpg",

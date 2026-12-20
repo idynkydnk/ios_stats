@@ -161,7 +161,7 @@ struct SiteRootView: View {
             if !auth.isLoggedIn { pendingLink = nil }
         }) { link in
             NavigationStack {
-                sharedDestination(link)
+                SiteSharedDestination(link: link)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("Done") { presentedLink = nil }
@@ -315,31 +315,6 @@ struct SiteRootView: View {
             do { try await Task.sleep(nanoseconds: 2_400_000_000) }
             catch { return }
             auth.clearWelcome()
-        }
-    }
-
-    @ViewBuilder private func sharedDestination(_ link: SiteSharedLink) -> some View {
-        if link.requiresSignIn && !auth.isLoggedIn {
-            LoginView()
-        } else {
-            switch link.destination {
-            case .browse(let selection):
-                SiteSharedStatsDestination(selection: selection)
-            case .season(let id, let shared, let group, let player):
-                if let player, !player.isEmpty {
-                    SiteSeasonPlayerView(seasonID: id, groupID: group ?? "", name: player, shared: shared)
-                } else {
-                    SiteSeasonDetailView(id: id, shared: shared, group: group)
-                }
-            case .recap(let id): SiteSharedPublicationView(kind: "recap", shareID: id, url: link.url)
-            case .flyer(let id): SiteSharedPublicationView(kind: "flyer", shareID: id, url: link.url)
-            case .recaps(let page): SiteRecapsView(firstPage: page)
-            case .flyers: SiteFlyersView()
-            case .seasons: SiteSeasonsView()
-            case .summary: SiteAISummaryView()
-            case .players: SitePlayersView()
-            case .tournaments: SiteTournamentsView()
-            }
         }
     }
 
