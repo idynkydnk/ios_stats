@@ -102,7 +102,7 @@ Use a disposable KT Stats account and the updated app/backend; deletion removes 
 
 1. While signed out, choose **Sign in with Apple**. Complete Apple's authorization and verify that KT Stats opens the personal account without an error.
 2. Add a clearly named test game. Sign out, then use Apple sign-in again. Confirm it returns to the same account and game.
-3. Open **More → Delete account**, review the confirmation, and confirm deletion. Success must sign the app out. Check that the test account and owned content are removed; any other signed-in device must lose access when it next contacts the server.
+3. Open **More → Account → Delete account**, review the confirmation, and confirm deletion. Success must sign the app out. Check that the test account and owned content are removed; any other signed-in device must lose access when it next contacts the server.
 4. For an older account with no usable saved Apple token, deletion must still succeed and sign out. The app then shows instructions to disconnect Apple manually: **iPhone Settings → [your name] → Sign in with Apple → KT Stats (or its developer) → Delete**, then confirm. Follow the linked [Apple instructions](https://support.apple.com/en-us/102571). Additional Apple sign-in must not be required to delete KT Stats data.
 5. Sign in with Apple once more. Verify that this creates a fresh KT Stats account and that the deleted private game does not return. Delete that disposable account when finished.
 

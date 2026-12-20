@@ -48,7 +48,7 @@ send it in email. Use a different disposable account for deletion testing.
 > Email-code and Sign in with Apple are also supported. The supplied password
 > login does not require access to an email inbox.
 >
-> Optional AI recaps and flyers are in More → Create. Before generation or
+> AI Recaps and Flyers are at the top of More. Before generation or
 > automated content checks, the app explains what is sent to OpenAI and asks for
 > permission. Declining leaves browsing and ordinary score recording available.
 > Permission can be withdrawn in More → Privacy and safety.
@@ -57,9 +57,10 @@ send it in email. Use a different disposable account for deletion testing.
 > be managed in More → Privacy and safety. The developer reviews reports and
 > can remove content and restrict authors.
 >
-> Privacy policy, support, and community guidelines are in More and on the login
-> screen. A personal account can be deleted from More → Delete account. This
-> removes its owned data and revokes a saved Apple authorization token if used.
+> Find support, the privacy policy, and community guidelines on the login screen
+> or under More → Privacy and safety. To delete a personal account, go to
+> More → Account → Delete account. This removes its owned data and revokes
+> a saved Apple authorization token if used.
 > An older Apple account without a usable token is still deleted; the app then
 > explains how to disconnect Apple access manually.
 

@@ -1267,7 +1267,7 @@ final class PythonAnywhereClient {
             throw SiteAPIError.message("Stats is temporarily unavailable. Please try again in a moment. If you were saving a game, check your games before adding it again.")
         }
         if http.statusCode == 404 {
-            throw SiteAPIError.message("This item or feature is unavailable. Refresh and try again, or contact support from More → Support.")
+            throw SiteAPIError.message("This item or feature is unavailable. Refresh and try again, or contact support from More → Privacy and safety → Support.")
         }
         if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             let msg = (obj["error"] as? String) ?? (obj["message"] as? String) ?? ""

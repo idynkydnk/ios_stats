@@ -4,6 +4,137 @@ import PhotosUI
 
 struct SiteMoreView: View {
     var onHome: () -> Void
+    @Environment(\.siteAppearance) private var appearance
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ObservedObject private var auth = SiteAuthManager.shared
+    @State private var shortcut: Shortcut?
+
+    private enum Shortcut: Hashable { case recaps, flyers }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    shortcuts
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+
+                Section {
+                    if auth.isLoggedIn {
+                        NavigationLink { SitePlayersView() } label: {
+                            Label("Players", systemImage: "person.2.fill")
+                        }
+                    }
+                    NavigationLink { SiteSeasonsView() } label: {
+                        Label("Seasons", systemImage: "trophy")
+                    }
+                }
+                .listRowBackground(appearance.panel)
+
+                Section("Stats filters") {
+                    NavigationLink { SiteTimeFrameView(onApply: onHome) } label: {
+                        Label("Custom time frame", systemImage: "calendar")
+                    }
+                    NavigationLink { SiteLocationFilterView(onApply: onHome) } label: {
+                        Label("Location", systemImage: "mappin.and.ellipse")
+                    }
+                    if auth.isLoggedIn {
+                        NavigationLink { SiteStatsSourcesView(onApply: onHome) } label: {
+                            Label("Stats to include", systemImage: "slider.horizontal.3")
+                        }
+                    }
+                    if auth.statsFilters.isActive {
+                        Text(auth.statsFilters.summary).font(.caption).foregroundStyle(.secondary)
+                        Button("Clear filters") { auth.setStatsFilters(SiteStatsFilters()) }
+                    }
+                }
+                .listRowBackground(appearance.panel)
+
+                Section("Settings") {
+                    if auth.isLoggedIn {
+                        NavigationLink { SiteAccountSettingsView() } label: {
+                            LabeledContent {
+                                if !auth.needsAccountName { Text(auth.accountDisplayName).lineLimit(1) }
+                            } label: {
+                                Label("Account", systemImage: "person.crop.circle")
+                            }
+                        }
+                    }
+                    NavigationLink { SiteAppearanceView() } label: {
+                        Label("Appearance", systemImage: "paintpalette")
+                    }
+                    NavigationLink { SitePrivacySafetyView() } label: {
+                        Label("Privacy and safety", systemImage: "hand.raised")
+                    }
+                    if auth.isAdmin {
+                        DisclosureGroup {
+                            NavigationLink("Admin dashboard") { SiteAdminView() }
+                            NavigationLink("Site updates") { SiteUpdatesView() }
+                            NavigationLink("Content reports") {
+                                SiteRecapPageView(title: "Content reports",
+                                    url: PythonAnywhereClient.shared.baseURL.appendingPathComponent("admin/content-reports"),
+                                    showsCopyLink: false)
+                            }
+                        } label: {
+                            Label("Admin", systemImage: "shield")
+                        }
+                    }
+                }
+                .listRowBackground(appearance.panel)
+            }
+            .environment(\.defaultMinListRowHeight, 48)
+            .listSectionSpacing(14)
+            .navigationTitle("Menu")
+            .toolbar {
+                if !auth.isLoggedIn {
+                    ToolbarItem(placement: .primaryAction) {
+                        NavigationLink("Login") { LoginView() }
+                    }
+                }
+            }
+            .navigationDestination(item: $shortcut) { destination in
+                switch destination {
+                case .recaps: SiteRecapsView()
+                case .flyers: SiteFlyersView()
+                }
+            }
+        }
+    }
+
+    private var shortcuts: some View {
+        let layout = typeSize >= .xxLarge
+            ? AnyLayout(VStackLayout(spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
+        let flyerColor = SiteAppearance(mode: appearance.mode, palette: appearance.palette == .violet ? .ocean : .violet).accent
+        return layout {
+            shortcutButton(.recaps, "AI Recaps", "newspaper.fill", appearance.accent)
+            shortcutButton(.flyers, "Flyers", "photo.stack.fill", flyerColor)
+        }
+    }
+
+    private func shortcutButton(_ destination: Shortcut, _ title: String, _ icon: String, _ color: Color) -> some View {
+        Button { shortcut = destination } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Image(systemName: icon).font(.title2).foregroundStyle(color)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
+                }
+                .accessibilityHidden(true)
+                Text(title).font(.headline).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
+            .background(color.opacity(0.08))
+            .modifier(SiteCardSurface())
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(SiteSpringButtonStyle())
+    }
+}
+
+private struct SiteAccountSettingsView: View {
     @ObservedObject private var auth = SiteAuthManager.shared
     @State private var confirmDeletion = false
     @State private var accountError: String?
@@ -13,128 +144,90 @@ struct SiteMoreView: View {
     @State private var deletionResult: SiteAccountDeletionResult?
 
     var body: some View {
-        NavigationStack {
-            List {
-                SiteListSection("Account") {
-                    if auth.isLoggedIn {
-                        Text(auth.needsAccountName ? "Signed in" : "Signed in as \(auth.accountDisplayName)")
-                        if auth.isAdmin { Text("Admin").foregroundStyle(.orange) }
-                        if auth.biometricsAvailable || auth.biometricEnabled {
-                            Toggle("Sign in with \(auth.biometricName)", isOn: Binding(
-                                get: { auth.biometricEnabled },
-                                set: { enabled in
-                                    updatingBiometrics = true
-                                    accountError = nil
-                                    Task {
-                                        defer { updatingBiometrics = false }
-                                        do { try await auth.setBiometricSignIn(enabled: enabled) }
-                                        catch { accountError = error.localizedDescription }
-                                    }
-                                }
-                            )).disabled(updatingBiometrics)
-                            Text("Use \(auth.biometricName) to sign in automatically when you reopen Stats. It also works after logging out. Turn this off before logging out to remove the saved sign-in.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        Button("Log out") { Task { await auth.logout() } }
-                        if auth.isPrivate {
-                            Toggle("Show KT Stats", isOn: Binding(
-                                get: { auth.showStarterStats },
-                                set: { visible in
-                                    Task {
-                                        updatingStarterStats = true
-                                        accountError = nil
-                                        do { try await auth.setStarterStats(visible: visible) }
-                                        catch { accountError = error.localizedDescription }
-                                        updatingStarterStats = false
-                                    }
-                                }
-                            )).disabled(updatingStarterStats)
-                            Button("Delete account", role: .destructive) { confirmDeletion = true }
-                                .disabled(deletingAccount)
-                            if deletingAccount { ProgressView("Deleting account…") }
-                        }
-                        if let accountError { Text(accountError).foregroundStyle(.red) }
-                    } else {
-                        NavigationLink("Login") { LoginView() }
-                    }
-                }
-                SiteListSection("General") {
-                    Button(action: onHome) { Label("Home", systemImage: "house") }
-                    NavigationLink {
-                        SiteAppearanceView()
-                    } label: {
-                        Label("Appearance", systemImage: "paintpalette")
-                    }
-                }
-                SiteListSection("Stats filters") {
-                    NavigationLink { SiteTimeFrameView(onApply: onHome) } label: {
-                        Label("Custom time frame", systemImage: "calendar")
-                    }
-                    NavigationLink { SiteLocationFilterView(onApply: onHome) } label: {
-                        Label("Location", systemImage: "mappin.and.ellipse")
-                    }
-                    if auth.isLoggedIn {
-                        NavigationLink("Stats to include") { SiteStatsSourcesView(onApply: onHome) }
-                    }
-                    if auth.statsFilters.isActive {
-                        Text(auth.statsFilters.summary).font(.caption).foregroundStyle(.secondary)
-                        Button("Clear filters") { auth.setStatsFilters(SiteStatsFilters()) }
-                    }
-                }
-                SiteListSection("Browse") {
-                    NavigationLink("Seasons") { SiteSeasonsView() }
-                    if auth.isLoggedIn { NavigationLink("Players") { SitePlayersView() } }
-                    NavigationLink("AI Recaps") { SiteRecapsView() }
-                    NavigationLink("Flyers") { SiteFlyersView() }
-                }
-                if auth.isAdmin {
-                    SiteListSection("Admin") {
-                        NavigationLink("Admin dashboard") { SiteAdminView() }
-                        NavigationLink("Site updates") { SiteUpdatesView() }
-                        NavigationLink("Content reports") {
-                            SiteRecapPageView(title: "Content reports",
-                                url: PythonAnywhereClient.shared.baseURL.appendingPathComponent("admin/content-reports"),
-                                showsCopyLink: false)
-                        }
-                    }
-                }
+        Form {
+            Section {
+                Text(auth.needsAccountName ? "Signed in" : "Signed in as \(auth.accountDisplayName)")
+                if auth.isAdmin { Text("Admin").foregroundStyle(.orange) }
             }
-            .navigationTitle("Menu")
-            .confirmationDialog("Permanently delete your account?", isPresented: $confirmDeletion, titleVisibility: .visible) {
-                Button("Delete account", role: .destructive) {
-                    Task {
-                        guard !deletingAccount else { return }
-                        deletingAccount = true
-                        accountError = nil
-                        defer { deletingAccount = false }
-                        do { deletionResult = try await auth.deleteAccount() }
-                        catch { accountError = error.localizedDescription }
-                    }
-                }
-            } message: {
-                Text("This deletes your personal account, private games, players, uploaded photos, and saved recaps and flyers. Shared links to your content will stop working. Other people's game records are not deleted.")
-            }
-            .sheet(item: $deletionResult) { result in
-                NavigationStack {
-                    Form {
-                        Section {
-                            Label("Your account has been deleted", systemImage: "checkmark.circle")
-                                .font(.headline)
-                            Text("Your Stats account and its data were deleted. You're signed out of that account.")
-                        }
-                        if result.needsAppleInstructions {
-                            Section("Remove the Apple connection") {
-                                Text("Apple still lists Stats among the apps using your Apple Account. You can remove that connection in iPhone Settings.")
-                                Text("Open Settings → your name → Sign in with Apple. Choose Stats or its developer, then tap Delete and confirm.")
-                                Link("Apple's instructions", destination: result.appleHelpURL)
+            if auth.biometricsAvailable || auth.biometricEnabled {
+                Section {
+                    Toggle("Sign in with \(auth.biometricName)", isOn: Binding(
+                        get: { auth.biometricEnabled },
+                        set: { enabled in
+                            updatingBiometrics = true
+                            accountError = nil
+                            Task {
+                                defer { updatingBiometrics = false }
+                                do { try await auth.setBiometricSignIn(enabled: enabled) }
+                                catch { accountError = error.localizedDescription }
                             }
                         }
-                    }
-                    .navigationTitle("Account deleted")
-                    .toolbar { ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { deletionResult = nil }
-                    } }
+                    )).disabled(updatingBiometrics)
+                } footer: {
+                    Text("Use \(auth.biometricName) to sign in automatically when you reopen Stats. It also works after logging out. Turn this off before logging out to remove the saved sign-in.")
                 }
+            }
+            if auth.isPrivate {
+                Section {
+                    Toggle("Show KT Stats", isOn: Binding(
+                        get: { auth.showStarterStats },
+                        set: { visible in
+                            Task {
+                                updatingStarterStats = true
+                                accountError = nil
+                                do { try await auth.setStarterStats(visible: visible) }
+                                catch { accountError = error.localizedDescription }
+                                updatingStarterStats = false
+                            }
+                        }
+                    )).disabled(updatingStarterStats)
+                }
+            }
+            Section {
+                Button("Log out") { Task { await auth.logout() } }
+                if auth.isPrivate {
+                    Button("Delete account", role: .destructive) { confirmDeletion = true }
+                        .disabled(deletingAccount)
+                    if deletingAccount { ProgressView("Deleting account…") }
+                }
+                if let accountError { Text(accountError).foregroundStyle(.red) }
+            }
+        }
+        .navigationTitle("Account")
+        .confirmationDialog("Permanently delete your account?", isPresented: $confirmDeletion, titleVisibility: .visible) {
+            Button("Delete account", role: .destructive) {
+                Task {
+                    guard !deletingAccount else { return }
+                    deletingAccount = true
+                    accountError = nil
+                    defer { deletingAccount = false }
+                    do { deletionResult = try await auth.deleteAccount() }
+                    catch { accountError = error.localizedDescription }
+                }
+            }
+        } message: {
+            Text("This deletes your personal account, private games, players, uploaded photos, and saved recaps and flyers. Shared links to your content will stop working. Other people's game records are not deleted.")
+        }
+        .sheet(item: $deletionResult) { result in
+            NavigationStack {
+                Form {
+                    Section {
+                        Label("Your account has been deleted", systemImage: "checkmark.circle")
+                            .font(.headline)
+                        Text("Your Stats account and its data were deleted. You're signed out of that account.")
+                    }
+                    if result.needsAppleInstructions {
+                        Section("Remove the Apple connection") {
+                            Text("Apple still lists Stats among the apps using your Apple Account. You can remove that connection in iPhone Settings.")
+                            Text("Open Settings → your name → Sign in with Apple. Choose Stats or its developer, then tap Delete and confirm.")
+                            Link("Apple's instructions", destination: result.appleHelpURL)
+                        }
+                    }
+                }
+                .navigationTitle("Account deleted")
+                .toolbar { ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { deletionResult = nil }
+                } }
             }
         }
     }
