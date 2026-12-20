@@ -2,9 +2,11 @@ import XCTest
 
 final class RankingLayoutUITests: XCTestCase {
     @MainActor
-    func testDefaultAndAccessibleMetrics() throws {
+    func testStandardAndAccessibleMetrics() throws {
         let sizes = ["large", "xxxLarge", "accessibility1", "accessibility3", "accessibility5"]
         try checkScenarios([320, 375, 390].flatMap { width in sizes.map { (width, $0, false) } })
+        let remainingSizes = ["xSmall", "small", "medium", "xLarge", "xxLarge", "accessibility2", "accessibility4"]
+        try checkScenarios(remainingSizes.map { (375, $0, false) })
     }
 
     @MainActor
@@ -22,6 +24,9 @@ final class RankingLayoutUITests: XCTestCase {
                 let viewport = app.scrollViews["ranking-viewport"]
                 XCTAssertTrue(viewport.waitForExistence(timeout: 15))
                 let viewportFrame = viewport.frame
+                let usesTable = !size.hasPrefix("accessibility")
+                let table = app.scrollViews["ranking-table-scroll"]
+                XCTAssertEqual(table.exists, usesTable, "Unexpected standings layout at \(width)/\(size)")
                 let initial = XCTAttachment(screenshot: app.screenshot())
                 initial.name = "\(width)-\(size)-\(largeRecords ? "large-records" : "daily")-top"
                 initial.lifetime = .keepAlways
@@ -30,9 +35,7 @@ final class RankingLayoutUITests: XCTestCase {
                     ("Alexandra Montgomery", ["81.35", "12", "3", "+137", "80%", "15"]),
                     ("Christopher Longlastname", largeRecords ? ["100.00", "1234", "1000", "-1234", "100%", "2234"] : ["100.00", "4", "7", "-13", "100%", "11"])
                 ] {
-                    let table = app.scrollViews["ranking-table-scroll"]
-                    if size == "large" {
-                        XCTAssertTrue(table.exists, "Normal text should use the website-style table")
+                    if usesTable {
                         for _ in 0..<3 { table.swipeRight() }
                         // Essential daily stats must be visible before any horizontal scroll.
                         for metric in ["rating", "wins", "losses", "plusminus"] {
@@ -42,13 +45,13 @@ final class RankingLayoutUITests: XCTestCase {
                             XCTAssertLessThanOrEqual(element.frame.maxX, table.frame.maxX + 1, "\(metric) requires scrolling at \(width) points")
                         }
                     }
-                    let nameY: CGFloat? = size == "large" ? app.staticTexts.matching(identifier: "ranking-\(name)-name").firstMatch.frame.midY : nil
+                    let nameY: CGFloat? = usesTable ? app.staticTexts.matching(identifier: "ranking-\(name)-name").firstMatch.frame.midY : nil
                     var rowY: CGFloat?
                     for (metric, value) in zip(["rating", "wins", "losses", "plusminus", "winpct", "games"], values) {
                         let element = app.descendants(matching: .any).matching(identifier: "ranking-\(name)-\(metric)").firstMatch
                         var attempts = 0
                         while (!element.isHittable || element.frame.maxX > viewportFrame.maxX + 1) && attempts < 12 {
-                            if size == "large" {
+                            if usesTable {
                                 table.swipeLeft(velocity: .slow)
                             } else {
                                 viewport.swipeUp(velocity: .slow)
@@ -63,10 +66,11 @@ final class RankingLayoutUITests: XCTestCase {
                         XCTAssertLessThanOrEqual(frame.maxX, viewportFrame.maxX + 1, "Right clipping \(metric)")
                         let spokenValue = element.label.replacingOccurrences(of: ",", with: "")
                         XCTAssertTrue(spokenValue.contains(value), "Incomplete value: \(element.label), expected \(value)")
-                        if size == "large" {
-                            if let y = rowY { XCTAssertEqual(frame.midY, y, accuracy: 1, "Normal-text metrics must share one row") }
+                        if usesTable {
+                            if let y = rowY { XCTAssertEqual(frame.midY, y, accuracy: 1, "Standard-size metrics must share one row") }
                             rowY = frame.midY
-                            XCTAssertLessThan(frame.height, 24, "Normal-text value wrapped onto multiple lines")
+                            let heightLimit: CGFloat = ["xLarge", "xxLarge", "xxxLarge"].contains(size) ? 30 : 24
+                            XCTAssertLessThan(frame.height, heightLimit, "Value wrapped onto multiple lines at \(size)")
                             XCTAssertEqual(try XCTUnwrap(nameY), frame.midY, accuracy: 1, "Player and stats must share a table row")
                         }
                         if metric == "plusminus" {

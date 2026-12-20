@@ -7,11 +7,19 @@ struct LayoutCheckApp: App {
     private let env = ProcessInfo.processInfo.environment
     private var size: DynamicTypeSize {
         switch env["QA_TEXT_SIZE"] {
+        case "xSmall": return .xSmall
+        case "small": return .small
+        case "medium": return .medium
+        case "xLarge": return .xLarge
+        case "xxLarge": return .xxLarge
         case "xxxLarge": return .xxxLarge
         case "accessibility1": return .accessibility1
+        case "accessibility2": return .accessibility2
         case "accessibility3": return .accessibility3
+        case "accessibility4": return .accessibility4
         case "accessibility5": return .accessibility5
-        default: return .large
+        case "large", nil: return .large
+        default: preconditionFailure("Unknown QA_TEXT_SIZE")
         }
     }
     var body: some Scene {

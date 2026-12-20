@@ -688,6 +688,7 @@ struct RankingTable: View {
     @Environment(\.siteAppearance) private var appearance
     @Environment(\.dynamicTypeSize) private var textSize
     @ScaledMetric(relativeTo: .subheadline) private var ratingWidth: CGFloat = 62
+    @ScaledMetric(relativeTo: .subheadline) private var tableScale: CGFloat = 1
     @State private var tableViewportWidth: CGFloat = 296
 
     var title: String?
@@ -711,10 +712,10 @@ struct RankingTable: View {
 
     var body: some View {
         SiteExpandableSection(title: title ?? "Standings", count: displayedRows.count, subtitle: subtitle) {
-            if textSize <= .large {
-                tableStandings
-            } else {
+            if textSize.isAccessibilitySize {
                 stackedStandings.background(appearance.panel)
+            } else {
+                tableStandings
             }
         }
         .padding(.horizontal, 12).padding(.bottom, 16)
@@ -726,27 +727,31 @@ struct RankingTable: View {
     private var columnSpacing: CGFloat { showPlusMinus ? 4 : 8 }
     private var rowPadding: CGFloat { showPlusMinus ? 6 : 12 }
     private var rankColumnWidth: CGFloat { showPlusMinus ? 20 : 28 }
-    private var ratingColumnWidth: CGFloat { showPlusMinus ? 52 : 64 }
-    private var winsColumnWidth: CGFloat {
-        showPlusMinus ? recordWidth(rows.map(\.wins)) : 42
-    }
-    private var lossesColumnWidth: CGFloat {
-        showPlusMinus ? recordWidth(rows.map(\.losses)) : 42
-    }
     private var plusMinusColumnWidth: CGFloat {
         max(40, CGFloat(rows.map { String($0.plusMinus ?? 0).count + (($0.plusMinus ?? 0) > 0 ? 1 : 0) }.max() ?? 1) * 9 + 2)
     }
     private func recordWidth(_ values: [Int]) -> CGFloat {
         max(24, CGFloat(values.map { String($0).count }.max() ?? 1) * 9 + 2)
     }
-    private var playerColumnWidth: CGFloat {
-        guard showPlusMinus else { return 144 }
-        let numericWidth = winsColumnWidth + lossesColumnWidth + plusMinusColumnWidth + (showRating ? ratingColumnWidth : 0) + (showTies ? 32 : 0)
-        let gaps = CGFloat((showRating ? 5 : 4) + (showTies ? 1 : 0)) * columnSpacing
-        return max(0, tableViewportWidth - 2 * rowPadding - gaps - rankColumnWidth - numericWidth)
-    }
     private var tableStandings: some View {
-        ScrollView(.horizontal) {
+        let hasTies = showTies
+        let rating: CGFloat = showRating ? (showPlusMinus ? 52 : 64) : 0
+        let wins = showPlusMinus ? recordWidth(rows.map(\.wins)) : 42
+        let losses = showPlusMinus ? recordWidth(rows.map(\.losses)) : 42
+        let differential = showPlusMinus ? plusMinusColumnWidth : 0
+        let gaps = CGFloat((showRating ? 5 : 4) + (hasTies ? 1 : 0)) * columnSpacing
+        let available = tableViewportWidth - 2 * rowPadding - gaps - rankColumnWidth - (hasTies ? 32 : 0)
+        let numericWidth = rating + wins + losses + differential
+        // Grow daily stats with the text while leaving room for the player's name.
+        let scale = showPlusMinus ? max(1, min(tableScale, (available - 96) / numericWidth)) : 1
+        let playerColumnWidth = showPlusMinus ? max(64, available - numericWidth * scale) : 144
+        let ratingColumnWidth = showPlusMinus ? rating * scale : max(rating, 52 * tableScale)
+        let winsColumnWidth = wins * scale
+        let lossesColumnWidth = losses * scale
+        let differentialWidth = differential * scale
+        let secondaryWidth = 50 * max(1, tableScale)
+
+        return ScrollView(.horizontal) {
             VStack(spacing: 0) {
                 HStack(spacing: columnSpacing) {
                     tableCell("#", width: rankColumnWidth)
@@ -754,10 +759,10 @@ struct RankingTable: View {
                     if showRating { tableCell("Rating", width: ratingColumnWidth) }
                     tableCell("W", width: winsColumnWidth)
                     tableCell("L", width: lossesColumnWidth)
-                    if showTies { tableCell("T", width: 32).accessibilityLabel("Ties") }
-                    if showPlusMinus { tableCell("+/-", width: plusMinusColumnWidth) }
-                    tableCell("Win%", width: 50)
-                    tableCell("Games", width: 50)
+                    if hasTies { tableCell("T", width: 32).accessibilityLabel("Ties") }
+                    if showPlusMinus { tableCell("+/-", width: differentialWidth) }
+                    tableCell("Win%", width: secondaryWidth)
+                    tableCell("Games", width: secondaryWidth)
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -787,22 +792,22 @@ struct RankingTable: View {
                                 .foregroundStyle(.red)
                                 .accessibilityLabel("Losses, \(row.losses)")
                                 .accessibilityIdentifier("ranking-\(row.id)-losses")
-                            if showTies {
+                            if hasTies {
                                 tableCell("\(row.ties ?? 0)", width: 32)
                                     .accessibilityLabel("Ties, \(row.ties ?? 0)")
                                     .accessibilityIdentifier("ranking-\(row.id)-ties")
                             }
                             if showPlusMinus {
                                 let pm = row.plusMinus ?? 0
-                                tableCell(pm > 0 ? "+\(pm)" : "\(pm)", width: plusMinusColumnWidth)
+                                tableCell(pm > 0 ? "+\(pm)" : "\(pm)", width: differentialWidth)
                                     .foregroundStyle(pm > 0 ? Color.green : pm < 0 ? Color.red : Color.secondary)
                                     .accessibilityLabel("Point differential, " + (pm > 0 ? "+\(pm)" : "\(pm)"))
                                     .accessibilityIdentifier("ranking-\(row.id)-plusminus")
                             }
-                            tableCell(row.winPctDisplay, width: 50)
+                            tableCell(row.winPctDisplay, width: secondaryWidth)
                                 .accessibilityLabel("Win percentage, " + row.winPctDisplay)
                                 .accessibilityIdentifier("ranking-\(row.id)-winpct")
-                            tableCell("\(row.gamesCount)", width: 50)
+                            tableCell("\(row.gamesCount)", width: secondaryWidth)
                                 .accessibilityLabel("Games, \(row.gamesCount)")
                                 .accessibilityIdentifier("ranking-\(row.id)-games")
                         }
@@ -847,7 +852,8 @@ struct RankingTable: View {
 
     private func tableCell(_ value: String, width: CGFloat, alignment: Alignment = .center) -> some View {
         Text(value)
-            .fixedSize(horizontal: false, vertical: true)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .frame(width: width, alignment: alignment)
     }
 

@@ -13,16 +13,17 @@ source directory and never ships in the app.
 Coverage:
 
 - 320-, 375-, and 390-point content widths on a real iOS simulator runtime.
-- Default, XXXL, and accessibility text sizes 1, 3, and 5.
+- All seven standard and five accessibility text sizes at 375 points. The
+  320- and 390-point cases cover default, XXXL, and accessibility sizes 1, 3, and 5.
 - Long player names, ratings through 100.00, wins, losses, 100% win rates,
   and both positive and negative point differentials.
-- Separate four-digit record cases, since these can choose a different layout.
-- At normal text size, the player name and all six values share one table row
+- Separate four-digit record cases at the default text size.
+- At every standard text size, the player name and all six values share one table row
   under shared headings. Rating, W, L, and +/− are visible immediately.
   Horizontal scrolling reaches win percentage and total games on narrow screens,
   without overlapping values or numbers wrapping onto a second line.
 - Each of the six metrics must exist, retain its complete accessible value,
-  fit inside the viewport when scrolled into view. Larger text uses the stacked
+  and fit inside the viewport when scrolled into view. Only accessibility sizes use the stacked
   layout and vertical scrolling alone. Screenshots allow review of wrapping
   and truncation.
 
@@ -58,7 +59,7 @@ scrolling; larger text retains the stacked layout and vertical scrolling.
 
 The workflow selects a current Xcode version and matches the production app's
 concurrency settings. Its optional **large_records_only** input runs the three
-large-record scenarios; the default still runs all 18.
+large-record scenarios. The full suite covers 25 scenarios.
 
 October 11, 2026: Today's stats now put point difference before win percentage,
 and add total games after win percentage. The normal-text checks require rating,
