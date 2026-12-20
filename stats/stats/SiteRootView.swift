@@ -21,11 +21,6 @@ private struct SiteGameSaveStatusKey: EnvironmentKey {
     static let defaultValue: (SiteSavedGameReceipt) -> Void = { _ in }
 }
 
-private struct SiteRecapPresentation: Identifiable {
-    let url: URL
-    var id: String { url.absoluteString }
-}
-
 extension EnvironmentValues {
     var backgroundStatus: (SiteBackgroundNotice) -> Void {
         get { self[SiteBackgroundStatusKey.self] }
@@ -68,6 +63,7 @@ extension EnvironmentValues {
 }
 
 struct SiteRootView: View {
+    @Binding var pendingLink: SiteSharedLink?
     @ObservedObject private var auth = SiteAuthManager.shared
     @ObservedObject private var theme = SiteTheme.shared
     @ObservedObject private var network = NetworkMonitor.shared
@@ -115,7 +111,7 @@ struct SiteRootView: View {
     @State private var recapJobID: Int?
     @State private var recapStatus: String?
     @State private var recapReadyURL: URL?
-    @State private var recapToOpen: SiteRecapPresentation?
+    @State private var presentedLink: SiteSharedLink?
     @State private var recapIsError = false
 
     var body: some View {
@@ -156,6 +152,24 @@ struct SiteRootView: View {
         }
         .disabled(savedGame != nil)
         .accessibilityHidden(savedGame != nil)
+        .onChange(of: pendingLink?.id, initial: true) { _, _ in
+            guard let pendingLink else { return }
+            presentedLink = pendingLink
+            if !pendingLink.requiresSignIn || auth.isLoggedIn { self.pendingLink = nil }
+        }
+        .sheet(item: $presentedLink, onDismiss: {
+            if !auth.isLoggedIn { pendingLink = nil }
+        }) { link in
+            NavigationStack {
+                sharedDestination(link)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Done") { presentedLink = nil }
+                        }
+                    }
+            }
+            .id(link.id)
+        }
         .environment(\.browseStartupScope, startupScope)
         .environment(\.browseReady, readyScope == startupScope)
         .environment(\.browseLoadFinished) { scope in
@@ -177,20 +191,11 @@ struct SiteRootView: View {
             recapIsError = false
             recapStatus = "Generating your recap in the background…"
             recapJobID = jobID
+            presentedLink = nil
             selectedTab = 0
             addNavigationID = UUID()
         }
         .tint(theme.appearance.accent)
-        .sheet(item: $recapToOpen) { recap in
-            NavigationStack {
-                SiteRecapPageView(title: "Recap", url: recap.url)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { recapToOpen = nil }
-                        }
-                    }
-            }
-        }
         .task(id: recapJobID) {
             guard let jobID = recapJobID else { return }
             let result = await siteWaitForAIShare(jobId: jobID, recap: true)
@@ -295,7 +300,7 @@ struct SiteRootView: View {
             recapJobID = nil
             recapStatus = nil
             recapReadyURL = nil
-            recapToOpen = nil
+            presentedLink = nil
             backgroundStatuses = []
             dismissedStatuses = []
             savedGame = nil
@@ -309,6 +314,22 @@ struct SiteRootView: View {
             do { try await Task.sleep(nanoseconds: 2_400_000_000) }
             catch { return }
             auth.clearWelcome()
+        }
+    }
+
+    @ViewBuilder private func sharedDestination(_ link: SiteSharedLink) -> some View {
+        if link.requiresSignIn && !auth.isLoggedIn {
+            LoginView()
+        } else {
+            switch link.destination {
+            case .page(let title): SiteRecapPageView(title: title, url: link.url)
+            case .recaps: SiteRecapsView()
+            case .flyers: SiteFlyersView()
+            case .seasons: SiteSeasonsView()
+            case .summary: SiteAISummaryView()
+            case .players: SitePlayersView()
+            case .tournaments: SiteTournamentsView()
+            }
         }
     }
 
@@ -332,7 +353,7 @@ struct SiteRootView: View {
                 actionTitle: recapReadyURL == nil ? nil : "Open recap",
                 onAction: {
                     guard let recapReadyURL else { return }
-                    recapToOpen = SiteRecapPresentation(url: recapReadyURL)
+                    presentedLink = SiteSharedLink(recapReadyURL, origin: PythonAnywhereClient.shared.baseURL)
                     self.recapStatus = nil
                     self.recapReadyURL = nil
                 },

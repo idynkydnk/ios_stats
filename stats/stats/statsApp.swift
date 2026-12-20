@@ -6,6 +6,7 @@ struct statsApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var theme = SiteTheme.shared
     @ObservedObject private var auth = SiteAuthManager.shared
+    @State private var pendingLink: SiteSharedLink?
 
     var body: some Scene {
         WindowGroup {
@@ -23,9 +24,16 @@ struct statsApp: App {
                 } else if (auth.biometricEnabled && !auth.isLoggedIn) || (auth.isLoggedIn && auth.needsLoginEmail) {
                     NavigationStack { LoginView() }
                 } else {
-                    SiteRootView().id(auth.token)
+                    SiteRootView(pendingLink: $pendingLink).id(auth.token)
                 }
             }
+                // Keep cold-launch links while session restoration or Face ID
+                // is running. Only the unlocked root consumes them.
+                .onOpenURL { url in
+                    if let link = SiteSharedLink(url, origin: PythonAnywhereClient.shared.baseURL) {
+                        pendingLink = link
+                    }
+                }
                 .task {
                     if scenePhase == .active { await auth.restoreSessionOnLaunch() }
                 }

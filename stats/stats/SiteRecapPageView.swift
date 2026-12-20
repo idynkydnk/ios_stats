@@ -23,7 +23,7 @@ struct SiteRecapPageView: View {
                              isLoading: $loading, loadError: $loadError, currentURL: $currentURL)
                 .id(reloadID)
             if loading {
-                ProgressView("Loading recap…")
+                ProgressView("Loading…")
                     .padding(20)
                     .background(appearance.panel, in: RoundedRectangle(cornerRadius: appearance.style.radius(16)))
             }
@@ -50,9 +50,9 @@ struct SiteRecapPageView: View {
                         onDeleted: { onChanged(); dismiss() })
                 }
             }
-            if showsCopyLink {
+            if showsCopyLink, SiteSharedLink(page, origin: PythonAnywhereClient.shared.baseURL) != nil {
                 ToolbarItem(placement: .primaryAction) {
-                    SiteCopyLinkButton(url: currentURL ?? url, showsTitle: true, isPublicLink: true)
+                    SiteCopyLinkButton(url: page, showsTitle: true, isPublicLink: true)
                         .labelStyle(.titleAndIcon)
                 }
             }
@@ -103,6 +103,7 @@ private struct SiteInAppWebView: UIViewRepresentable {
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
+        web.allowsBackForwardNavigationGestures = true
         web.isOpaque = false
         web.backgroundColor = UIColor(appearance.background)
         web.scrollView.backgroundColor = web.backgroundColor
