@@ -18,6 +18,9 @@ Coverage:
 - Long player names, ratings through 100.00, wins, losses, 100% win rates,
   and both positive and negative point differentials.
 - Separate four-digit record cases at the default text size.
+- A 402-point screen with both Today's Stats and Standings at the default
+  text size. The test compares the visible height of the digits in screenshots
+  with the player names so a full-size cell cannot hide shrunken text.
 - At every standard text size, the player name and all six values share one table row
   under shared headings. Rating, W, L, and +/− are visible immediately.
   Horizontal scrolling reaches win percentage and total games on narrow screens,
@@ -59,7 +62,7 @@ scrolling; larger text retains the stacked layout and vertical scrolling.
 
 The workflow selects a current Xcode version and matches the production app's
 concurrency settings. Its optional **large_records_only** input runs the three
-large-record scenarios. The full suite covers 25 scenarios.
+large-record scenarios. The full suite covers 26 scenarios.
 
 October 11, 2026: Today's stats now put point difference before win percentage,
 and add total games after win percentage. The normal-text checks require rating,

@@ -168,6 +168,7 @@ struct SiteRootView: View {
                         }
                     }
             }
+            .environment(\.sharedStats, link.stats)
             .id(link.id)
         }
         .environment(\.browseStartupScope, startupScope)
@@ -322,8 +323,17 @@ struct SiteRootView: View {
             LoginView()
         } else {
             switch link.destination {
-            case .page(let title): SiteRecapPageView(title: title, url: link.url)
-            case .recaps: SiteRecapsView()
+            case .browse(let selection):
+                SiteSharedStatsDestination(selection: selection)
+            case .season(let id, let shared, let group, let player):
+                if let player, !player.isEmpty {
+                    SiteSeasonPlayerView(seasonID: id, groupID: group ?? "", name: player, shared: shared)
+                } else {
+                    SiteSeasonDetailView(id: id, shared: shared, group: group)
+                }
+            case .recap(let id): SiteSharedPublicationView(kind: "recap", shareID: id, url: link.url)
+            case .flyer(let id): SiteSharedPublicationView(kind: "flyer", shareID: id, url: link.url)
+            case .recaps(let page): SiteRecapsView(firstPage: page)
             case .flyers: SiteFlyersView()
             case .seasons: SiteSeasonsView()
             case .summary: SiteAISummaryView()
@@ -365,12 +375,16 @@ struct SiteRootView: View {
 
     private var mainTabs: some View {
         TabView(selection: $selectedTab) {
-            SiteStatsView(selectedOtherGame: $selectedOtherGame, section: $section, selectedYear: selectedYear, years: years, isActive: selectedTab == 0)
+            NavigationStack {
+                SiteStatsView(selectedOtherGame: $selectedOtherGame, section: $section, selectedYear: selectedYear, years: years, isActive: selectedTab == 0)
+            }
                 .id("\(auth.sessionReady)-\(auth.username ?? "signed-out")-\(auth.isLoggedIn)-\(auth.isPreviewing)-\(auth.statsViewRevision)")
                 .environment(\.browseIsActive, selectedTab == 0)
                 .tabItem { Label("Stats", systemImage: "chart.bar.fill") }
                 .tag(0)
-            SiteGamesView(selectedOtherGame: $selectedOtherGame, section: $section, selectedYear: selectedYear, years: years, isActive: selectedTab == 1, canEdit: auth.isLoggedIn && !auth.isPreviewing, onEditDoubles: { doublesEdit = $0; addKind = .doubles; selectedTab = 2 }, onEditVollis: { vollisEdit = $0; addKind = .vollis; selectedTab = 2 })
+            NavigationStack {
+                SiteGamesView(selectedOtherGame: $selectedOtherGame, section: $section, selectedYear: selectedYear, years: years, isActive: selectedTab == 1, canEdit: auth.isLoggedIn && !auth.isPreviewing, onEditDoubles: { doublesEdit = $0; addKind = .doubles; selectedTab = 2 }, onEditVollis: { vollisEdit = $0; addKind = .vollis; selectedTab = 2 })
+            }
                 .id("\(auth.sessionReady)-\(auth.username ?? "signed-out")-\(auth.isLoggedIn)-\(auth.isPreviewing)-\(auth.statsViewRevision)")
                 .environment(\.browseIsActive, selectedTab == 1)
                 .tabItem { Label("Games", systemImage: "list.bullet") }
@@ -709,7 +723,9 @@ struct RankingTable: View {
     @Environment(\.siteAppearance) private var appearance
     @Environment(\.dynamicTypeSize) private var textSize
     @ScaledMetric(relativeTo: .subheadline) private var ratingWidth: CGFloat = 62
-    @ScaledMetric(relativeTo: .subheadline) private var tableScale: CGFloat = 1
+    @ScaledMetric(relativeTo: .subheadline) private var digitWidth: CGFloat = 10
+    @ScaledMetric(relativeTo: .subheadline) private var fullRatingWidth: CGFloat = 52
+    @ScaledMetric(relativeTo: .subheadline) private var secondaryWidth: CGFloat = 50
     @State private var tableViewportWidth: CGFloat = 296
 
     var title: String?
@@ -743,34 +759,28 @@ struct RankingTable: View {
     }
 
     // Shared column widths keep the headings and every player's values aligned.
-    // Today's columns through +/- fit before the secondary stats scroll into view.
+    // Keep numbers at the same text size as names. Use the remaining space for
+    // the player column and let the table scroll when a record needs more room.
     private var showTies: Bool { rows.contains { ($0.ties ?? 0) > 0 } }
     private var columnSpacing: CGFloat { showPlusMinus ? 4 : 8 }
     private var rowPadding: CGFloat { showPlusMinus ? 6 : 12 }
-    private var rankColumnWidth: CGFloat { showPlusMinus ? 20 : 28 }
-    private var plusMinusColumnWidth: CGFloat {
-        max(40, CGFloat(rows.map { String($0.plusMinus ?? 0).count + (($0.plusMinus ?? 0) > 0 ? 1 : 0) }.max() ?? 1) * 9 + 2)
+    private func recordWidth(_ values: [Int], minimum: CGFloat, signed: Bool = false) -> CGFloat {
+        let places = values.map { String($0).count + (signed && $0 > 0 ? 1 : 0) }.max() ?? 1
+        return max(minimum, CGFloat(places) * digitWidth)
     }
-    private func recordWidth(_ values: [Int]) -> CGFloat {
-        max(24, CGFloat(values.map { String($0).count }.max() ?? 1) * 9 + 2)
-    }
+
     private var tableStandings: some View {
         let hasTies = showTies
-        let rating: CGFloat = showRating ? (showPlusMinus ? 52 : 64) : 0
-        let wins = showPlusMinus ? recordWidth(rows.map(\.wins)) : 42
-        let losses = showPlusMinus ? recordWidth(rows.map(\.losses)) : 42
-        let differential = showPlusMinus ? plusMinusColumnWidth : 0
+        let rankColumnWidth = recordWidth([rows.count], minimum: showPlusMinus ? 20 : 28)
+        let ratingColumnWidth = showRating ? max(showPlusMinus ? 52 : 64, fullRatingWidth) : 0
+        let winsColumnWidth = recordWidth(rows.map(\.wins), minimum: showPlusMinus ? 24 : 42)
+        let lossesColumnWidth = recordWidth(rows.map(\.losses), minimum: showPlusMinus ? 24 : 42)
+        let tiesWidth = hasTies ? recordWidth(rows.map { $0.ties ?? 0 }, minimum: 32) : 0
+        let differentialWidth = showPlusMinus ? recordWidth(rows.map { $0.plusMinus ?? 0 }, minimum: 40, signed: true) : 0
         let gaps = CGFloat((showRating ? 5 : 4) + (hasTies ? 1 : 0)) * columnSpacing
-        let available = tableViewportWidth - 2 * rowPadding - gaps - rankColumnWidth - (hasTies ? 32 : 0)
-        let numericWidth = rating + wins + losses + differential
-        // Grow daily stats with the text while leaving room for the player's name.
-        let scale = showPlusMinus ? max(1, min(tableScale, (available - 96) / numericWidth)) : 1
-        let playerColumnWidth = showPlusMinus ? max(64, available - numericWidth * scale) : 144
-        let ratingColumnWidth = showPlusMinus ? rating * scale : max(rating, 52 * tableScale)
-        let winsColumnWidth = wins * scale
-        let lossesColumnWidth = losses * scale
-        let differentialWidth = differential * scale
-        let secondaryWidth = 50 * max(1, tableScale)
+        let available = tableViewportWidth - 2 * rowPadding - gaps - rankColumnWidth - tiesWidth
+        let numericWidth = ratingColumnWidth + winsColumnWidth + lossesColumnWidth + differentialWidth
+        let playerColumnWidth = showPlusMinus ? max(60, available - numericWidth) : 144
 
         return ScrollView(.horizontal) {
             VStack(spacing: 0) {
@@ -780,7 +790,7 @@ struct RankingTable: View {
                     if showRating { tableCell("Rating", width: ratingColumnWidth) }
                     tableCell("W", width: winsColumnWidth)
                     tableCell("L", width: lossesColumnWidth)
-                    if hasTies { tableCell("T", width: 32).accessibilityLabel("Ties") }
+                    if hasTies { tableCell("T", width: tiesWidth).accessibilityLabel("Ties") }
                     if showPlusMinus { tableCell("+/-", width: differentialWidth) }
                     tableCell("Win%", width: secondaryWidth)
                     tableCell("Games", width: secondaryWidth)
@@ -797,6 +807,7 @@ struct RankingTable: View {
                         HStack(spacing: columnSpacing) {
                             tableCell("\(idx + 1)", width: rankColumnWidth)
                                 .foregroundStyle(rankColor(idx))
+                                .accessibilityIdentifier("ranking-\(row.id)-rank")
                             playerLabel(row.name)
                                 .frame(width: playerColumnWidth, alignment: .leading)
                             if showRating {
@@ -814,7 +825,7 @@ struct RankingTable: View {
                                 .accessibilityLabel("Losses, \(row.losses)")
                                 .accessibilityIdentifier("ranking-\(row.id)-losses")
                             if hasTies {
-                                tableCell("\(row.ties ?? 0)", width: 32)
+                                tableCell("\(row.ties ?? 0)", width: tiesWidth)
                                     .accessibilityLabel("Ties, \(row.ties ?? 0)")
                                     .accessibilityIdentifier("ranking-\(row.id)-ties")
                             }
@@ -874,7 +885,7 @@ struct RankingTable: View {
     private func tableCell(_ value: String, width: CGFloat, alignment: Alignment = .center) -> some View {
         Text(value)
             .lineLimit(1)
-            .minimumScaleFactor(0.6)
+            .fixedSize()
             .frame(width: width, alignment: alignment)
     }
 
@@ -942,6 +953,7 @@ struct RankingTable: View {
 }
 
 struct SiteStatsView: View {
+    @Environment(\.sharedStats) private var shared
     @Environment(\.browseStartupScope) private var startupScope
     @Environment(\.browseLoadFinished) private var browseLoadFinished
     @Environment(\.siteAppearance) private var appearance
@@ -966,10 +978,11 @@ struct SiteStatsView: View {
     private var localSelection: SiteLocalSelection {
         SiteLocalSelection(section: section, year: selectedYear, division: division, game: selectedOtherGame, filters: auth.statsFilters)
     }
-    private var projectedDoubles: DoublesStatsPayload? { SiteLocalStats.doubles(doubles, games: localGames.games, selection: localSelection) }
-    private var projectedVollis: VollisStatsPayload? { SiteLocalStats.vollis(vollis, games: localGames.games, selection: localSelection) }
-    private var projectedOther: OtherStatsPayload? { SiteLocalStats.other(other, games: localGames.games, selection: localSelection) }
+    private var projectedDoubles: DoublesStatsPayload? { shared != nil ? doubles : SiteLocalStats.doubles(doubles, games: localGames.games, selection: localSelection) }
+    private var projectedVollis: VollisStatsPayload? { shared != nil ? vollis : SiteLocalStats.vollis(vollis, games: localGames.games, selection: localSelection) }
+    private var projectedOther: OtherStatsPayload? { shared != nil ? other : SiteLocalStats.other(other, games: localGames.games, selection: localSelection) }
     private var hasLocalChanges: Bool {
+        guard shared == nil else { return false }
         let included = section == .doubles ? doubles?.syncedLocalGameIds : section == .vollis ? vollis?.syncedLocalGameIds : other?.syncedLocalGameIds
         let includesOwnStats = section == .doubles ? doubles?.includesOwnStats : section == .vollis ? vollis?.includesOwnStats : other?.includesOwnStats
         return SiteLocalStats.missing(localGames.games, included: included, includesOwnStats: includesOwnStats).contains { localSelection.matches($0) || localSelection.matches($0, today: true) }
@@ -993,12 +1006,16 @@ struct SiteStatsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        Group {
             VStack(spacing: 0) {
                 SiteSearchBar(search: $search, searchPrompt: "Search players...")
                 ScrollView {
-                    SiteStatsFilterSummary()
-                    OtherGameNavigation(section: $section, selection: $selectedOtherGame, selectedYear: $selectedYear)
+                    if let shared {
+                        SiteSharedStatsHeader(selection: shared)
+                    } else {
+                        SiteStatsFilterSummary()
+                        OtherGameNavigation(section: $section, selection: $selectedOtherGame, selectedYear: $selectedYear)
+                    }
                     if hasLocalChanges {
                         Text("Includes games saved on this phone. Ratings await website confirmation.")
                             .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
@@ -1009,7 +1026,7 @@ struct SiteStatsView: View {
                     }
                     if loading && !hasStats { ProgressView("Loading stats…").padding() }
                     if !network.isConnected && !hasStats {
-                        Text("No saved stats for this selection yet. You can still add games offline.")
+                        Text(shared == nil ? "No saved stats for this selection yet. You can still add games offline." : "Connect to the internet to view shared stats.")
                             .foregroundStyle(.secondary).padding()
                     }
                     if let error { Text(error).foregroundStyle(.red).padding() }
@@ -1097,18 +1114,24 @@ struct SiteStatsView: View {
             .navigationTitle(section == .vollis ? "1v1 Stats" : "Stats")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    SiteYearMenu(selectedYear: $selectedYear, years: years)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    SiteCopyLinkButton(url: SitePublicLink.stats(section: section, year: selectedYear, gameName: selectedOtherGame))
+                if let shared {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        SiteCopyLinkButton(url: shared.url, isPublicLink: true)
+                    }
+                } else {
+                    ToolbarItem(placement: .topBarLeading) {
+                        SiteYearMenu(selectedYear: $selectedYear, years: years)
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        SiteCopyLinkButton(url: SitePublicLink.stats(section: section, year: selectedYear, gameName: selectedOtherGame))
+                    }
                 }
             }
             .task(id: "\(cacheKey)-\(isActive)-\(dataRevision)-\(network.isConnected)-\(SiteStatsFilters.day(Date()))") {
                 guard isActive else { return }
                 let scope = startupScope
                 await load()
-                if !Task.isCancelled, auth.sessionReady { browseLoadFinished(scope) }
+                if shared == nil, !Task.isCancelled, auth.sessionReady { browseLoadFinished(scope) }
             }
             .onReceive(NotificationCenter.default.publisher(for: SiteBrowseCache.didChange, object: SiteBrowseCache.shared)
                 .receive(on: RunLoop.main)) { _ in
@@ -1138,7 +1161,7 @@ struct SiteStatsView: View {
         let scope = auth.selectedStatsCacheScope
         let cache = SiteBrowseCache.shared
         let generation = cache.generation
-        let cached = await cache.loadAsync(Snapshot.self, key: key)
+        let cached = shared == nil ? await cache.loadAsync(Snapshot.self, key: key) : nil
         guard !Task.isCancelled, loadID == requestID, cache.generation == generation else { return }
         if let cached, displayedCacheKey != key {
             doubles = cached.value.doubles
@@ -1166,19 +1189,25 @@ struct SiteStatsView: View {
         do {
             switch section {
             case .doubles:
-                let payload = try await PythonAnywhereClient.shared.doublesStats(year: year)
+                let payload = try await PythonAnywhereClient.shared.doublesStats(year: year, shared: shared)
                 try Task.checkCancellation()
                 guard loadID == requestID, auth.selectedStatsCacheScope == scope, cache.generation == generation else { return }
                 doubles = payload
             case .vollis:
-                let payload = try await PythonAnywhereClient.shared.oneOnOneStats(year: year, format: selectedOtherGame)
+                let payload = try await PythonAnywhereClient.shared.oneOnOneStats(year: year, format: selectedOtherGame, shared: shared)
                 try Task.checkCancellation()
                 guard loadID == requestID, auth.selectedStatsCacheScope == scope, cache.generation == generation else { return }
                 vollis = payload
             case .other:
-                var payload = try await PythonAnywhereClient.shared.otherStats(year: year)
+                if shared?.family == .volleyball {
+                    let payload = try await PythonAnywhereClient.shared.volleyballStats(year: year, shared: shared)
+                    guard !Task.isCancelled, loadID == requestID, cache.generation == generation else { return }
+                    other = payload
+                    return
+                }
+                var payload = try await PythonAnywhereClient.shared.otherStats(year: year, shared: shared)
                 if payload.includesVolleyball != true {
-                    let volleyball = try await PythonAnywhereClient.shared.volleyballStats(year: payload.displayYear)
+                    let volleyball = try await PythonAnywhereClient.shared.volleyballStats(year: payload.displayYear, shared: shared)
                     payload.gameCards.removeAll { $0.isConsolidated == true }
                     payload.gameCards.append(contentsOf: volleyball.gameCards)
                 }
@@ -1186,15 +1215,19 @@ struct SiteStatsView: View {
                 guard loadID == requestID, auth.selectedStatsCacheScope == scope, cache.generation == generation else { return }
                 other = payload
             }
-            await cache.saveAsync(Snapshot(doubles: doubles, vollis: vollis, other: other), key: key, generation: generation)
+            if shared == nil {
+                await cache.saveAsync(Snapshot(doubles: doubles, vollis: vollis, other: other), key: key, generation: generation)
+            }
         } catch {
             guard !Task.isCancelled, loadID == requestID else { return }
+            if shared != nil { doubles = nil; vollis = nil; other = nil }
             self.error = hasStats ? "Showing saved stats. " + error.localizedDescription : error.localizedDescription
         }
     }
 }
 
 struct SiteGamesView: View {
+    @Environment(\.sharedStats) private var shared
     @Environment(\.browseStartupScope) private var startupScope
     @Environment(\.browseLoadFinished) private var browseLoadFinished
     @Environment(\.siteAppearance) private var appearance
@@ -1214,7 +1247,7 @@ struct SiteGamesView: View {
     @State private var other: [OtherGame] = []
     @AppStorage("stats.doublesDivision") private var division = "open"
     @State private var gamesExpanded = true
-    @State private var search = ""
+    @State var search = ""
     @State private var loading = false
     @State private var nextOffset: Int?
     @State private var totalGames: Int?
@@ -1235,6 +1268,7 @@ struct SiteGamesView: View {
     @State private var syncedLocalGameIds: [String]? = nil
     @State private var includesOwnStats: Bool? = nil
     private var pendingRows: [SiteLocalGame] {
+        guard shared == nil else { return [] }
         let selection = SiteLocalSelection(section: section, year: selectedYear, division: division, game: selectedOtherGame, filters: auth.statsFilters, search: search)
         return SiteLocalStats.missing(localGames.games, included: syncedLocalGameIds, includesOwnStats: includesOwnStats).filter { selection.matches($0) }.sorted { $0.day > $1.day || ($0.day == $1.day && $0.localID < $1.localID) }
     }
@@ -1244,7 +1278,7 @@ struct SiteGamesView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        Group {
             VStack(spacing: 0) {
                 SiteSearchBar(search: $search, searchPrompt: "Search")
                 if loading {
@@ -1272,8 +1306,12 @@ struct SiteGamesView: View {
                         .padding(.horizontal)
                 }
                 List {
-                    SiteStatsFilterSummary()
-                    OtherGameNavigation(section: $section, selection: $selectedOtherGame, selectedYear: $selectedYear)
+                    if let shared {
+                        SiteSharedStatsHeader(selection: shared)
+                    } else {
+                        SiteStatsFilterSummary()
+                        OtherGameNavigation(section: $section, selection: $selectedOtherGame, selectedYear: $selectedYear)
+                    }
                     Section {
                         SiteSectionBubble(title: "Games", count: totalGames.map { $0 + pendingRows.count } ?? visibleGameCount, expanded: $gamesExpanded)
                             .listRowInsets(EdgeInsets())
@@ -1381,11 +1419,17 @@ struct SiteGamesView: View {
             .navigationTitle(section == .vollis ? "1v1 Games" : "Games")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    SiteYearMenu(selectedYear: $selectedYear, years: years)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    SiteCopyLinkButton(url: SitePublicLink.games(section: section, year: selectedYear, gameName: selectedOtherGame))
+                if let shared {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        SiteCopyLinkButton(url: shared.url, isPublicLink: true)
+                    }
+                } else {
+                    ToolbarItem(placement: .topBarLeading) {
+                        SiteYearMenu(selectedYear: $selectedYear, years: years)
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        SiteCopyLinkButton(url: SitePublicLink.games(section: section, year: selectedYear, gameName: selectedOtherGame))
+                    }
                 }
             }
             .sensoryFeedback(.success, trigger: successTick)
@@ -1398,7 +1442,7 @@ struct SiteGamesView: View {
                 }
                 let scope = startupScope
                 await load()
-                if !Task.isCancelled, auth.sessionReady { browseLoadFinished(scope) }
+                if shared == nil, !Task.isCancelled, auth.sessionReady { browseLoadFinished(scope) }
             }
             .onReceive(NotificationCenter.default.publisher(for: SiteBrowseCache.didChange, object: SiteBrowseCache.shared)
                 .receive(on: RunLoop.main)) { _ in
@@ -1442,7 +1486,8 @@ struct SiteGamesView: View {
         let auth = SiteAuthManager.shared
         guard auth.sessionReady else { return }
         if older && (loading || nextOffset == nil) { return }
-        let offset = older ? (nextOffset ?? 0) : 0
+        let initialOffset = shared?.search == search ? shared?.offset ?? 0 : 0
+        let offset = older ? (nextOffset ?? 0) : initialOffset
         let requestID = UUID()
         loadID = requestID
         loading = true
@@ -1452,7 +1497,7 @@ struct SiteGamesView: View {
         let key = gamesCacheKey
         let cache = SiteBrowseCache.shared
         let generation = cache.generation
-        let cached = await cache.loadAsync(Snapshot.self, key: key)
+        let cached = shared == nil ? await cache.loadAsync(Snapshot.self, key: key) : nil
         guard !Task.isCancelled, loadID == requestID, cache.generation == generation else { return }
         if displayedCacheKey != key { banner = nil }
         if let cached, displayedCacheKey != key {
@@ -1474,12 +1519,15 @@ struct SiteGamesView: View {
         }
         displayedCacheKey = key
         error = nil
-        if !network.isConnected { return }
+        if !network.isConnected {
+            if shared != nil { error = "Connect to the internet to view shared games." }
+            return
+        }
         if !force, !older, cached?.isFresh() == true { return }
         do {
             switch section {
             case .doubles:
-                let p = try await PythonAnywhereClient.shared.doublesGames(year: year, offset: offset, search: search)
+                let p = try await PythonAnywhereClient.shared.doublesGames(year: year, offset: offset, search: search, shared: shared)
                 try Task.checkCancellation()
                 guard loadID == requestID, gamesCacheKey == key, auth.selectedStatsCacheScope == scope, cache.generation == generation else { return }
                 doubles = older ? doubles + p.games.filter { game in !doubles.contains { $0.id == game.id } } : p.games
@@ -1490,7 +1538,7 @@ struct SiteGamesView: View {
                     includesOwnStats = p.includesOwnStats
                 }
             case .vollis:
-                let p = try await PythonAnywhereClient.shared.oneOnOneGames(year: year, format: selectedOtherGame, offset: offset, search: search)
+                let p = try await PythonAnywhereClient.shared.oneOnOneGames(year: year, format: selectedOtherGame, offset: offset, search: search, shared: shared)
                 try Task.checkCancellation()
                 guard loadID == requestID, gamesCacheKey == key, auth.selectedStatsCacheScope == scope, cache.generation == generation else { return }
                 vollis = older ? vollis + p.games.filter { game in !vollis.contains { $0.id == game.id } } : p.games
@@ -1501,7 +1549,7 @@ struct SiteGamesView: View {
                     includesOwnStats = p.includesOwnStats
                 }
             case .other:
-                let p = try await PythonAnywhereClient.shared.otherGames(year: year, gameName: selectedOtherGame.isEmpty ? nil : selectedOtherGame, offset: offset, search: search)
+                let p = try await PythonAnywhereClient.shared.otherGames(year: year, gameName: selectedOtherGame.isEmpty ? nil : selectedOtherGame, offset: offset, search: search, shared: shared)
                 try Task.checkCancellation()
                 guard loadID == requestID, gamesCacheKey == key, auth.selectedStatsCacheScope == scope, cache.generation == generation else { return }
                 other = older ? other + p.games.filter { game in !other.contains { $0.id == game.id } } : p.games
@@ -1512,10 +1560,15 @@ struct SiteGamesView: View {
                     includesOwnStats = p.includesOwnStats
                 }
             }
-            await cache.saveAsync(Snapshot(syncedLocalGameIds: syncedLocalGameIds, includesOwnStats: includesOwnStats, doubles: doubles, vollis: vollis, other: other, nextOffset: nextOffset, total: totalGames), key: key, generation: generation)
+            if shared == nil {
+                await cache.saveAsync(Snapshot(syncedLocalGameIds: syncedLocalGameIds, includesOwnStats: includesOwnStats, doubles: doubles, vollis: vollis, other: other, nextOffset: nextOffset, total: totalGames), key: key, generation: generation)
+            }
             error = nil
         } catch {
             guard !Task.isCancelled, loadID == requestID else { return }
+            if shared != nil {
+                doubles = []; vollis = []; other = []; nextOffset = nil; totalGames = nil
+            }
             self.error = (cached == nil ? "" : "Showing saved games. ") + error.localizedDescription
         }
     }

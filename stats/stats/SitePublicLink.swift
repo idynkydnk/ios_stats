@@ -122,6 +122,9 @@ struct SiteCopyLinkButton: View {
                             var items = (parts?.queryItems ?? []).filter { $0.name != "view" }
                             items.append(URLQueryItem(name: "view", value: token))
                             parts?.queryItems = items
+                            if let query = parts?.percentEncodedQuery {
+                                parts?.percentEncodedQuery = query.replacingOccurrences(of: "+", with: "%2B")
+                            }
                             guard let result = parts?.url else { return }
                             sharedURL = result
                         }

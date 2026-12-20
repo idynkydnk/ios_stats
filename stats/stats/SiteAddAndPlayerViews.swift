@@ -62,6 +62,7 @@ struct SiteAddHubView: View {
 
 struct SitePlayerDetailView: View {
     @Environment(\.siteAppearance) private var appearance
+    @Environment(\.sharedStats) private var shared
     @AppStorage("stats.doublesDivision") private var division = "open"
     @ScaledMetric(relativeTo: .subheadline) private var statMinimumWidth: CGFloat = 72
 
@@ -82,6 +83,7 @@ struct SitePlayerDetailView: View {
     @ObservedObject private var network = NetworkMonitor.shared
 
     private var localResults: [SiteLocalGame] {
+        guard shared == nil else { return [] }
         let selection = SiteLocalSelection(section: section, year: year, division: division, game: format, filters: auth.statsFilters)
         return SiteLocalStats.missing(localGames.games, included: payload?.syncedLocalGameIds, includesOwnStats: payload?.includesOwnStats).filter {
             selection.matches($0) && ($0.winners + $0.losers).contains { $0.caseInsensitiveCompare(name) == .orderedSame }
@@ -116,15 +118,19 @@ struct SitePlayerDetailView: View {
 
     var body: some View {
         ScrollView {
-            SiteStatsFilterSummary()
-            HStack {
-                Text("Year").font(.subheadline.weight(.semibold))
-                Spacer()
-                SiteYearMenu(selectedYear: $year, years: years)
+            if let shared {
+                SiteSharedStatsHeader(selection: shared)
+            } else {
+                SiteStatsFilterSummary()
+                HStack {
+                    Text("Year").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    SiteYearMenu(selectedYear: $year, years: years)
+                }
+                .padding(.horizontal)
+                .padding(.top, 8)
+                if section == .vollis { Text(format.isEmpty ? "All 1v1 volleyball" : format).font(.subheadline).foregroundStyle(.secondary) }
             }
-            .padding(.horizontal)
-            .padding(.top, 8)
-            if section == .vollis { Text(format.isEmpty ? "All 1v1 volleyball" : format).font(.subheadline).foregroundStyle(.secondary) }
             if !localResults.isEmpty {
                 Text("Includes games saved on this phone. Ratings await website confirmation.")
                     .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
@@ -228,7 +234,7 @@ struct SitePlayerDetailView: View {
         .environment(\.oneOnOneFormat, format)
         .navigationTitle(name)
         .toolbar {
-            if auth.isLoggedIn && !auth.isPreviewing {
+            if shared == nil && auth.isLoggedIn && !auth.isPreviewing {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink("Edit") {
                         SiteEditPlayerView(name: payload?.name ?? name)
@@ -236,7 +242,11 @@ struct SitePlayerDetailView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                SiteCopyLinkButton(url: SitePublicLink.player(section: section, year: year, name: payload?.name ?? name, format: format))
+                if let shared {
+                    SiteCopyLinkButton(url: shared.playerURL(name: name, year: year), isPublicLink: true)
+                } else {
+                    SiteCopyLinkButton(url: SitePublicLink.player(section: section, year: year, name: payload?.name ?? name, format: format))
+                }
             }
         }
         .task(id: "\(cacheKey)-\(dataRevision)-\(auth.sessionReady)-\(network.isConnected)") { await load() }
@@ -249,7 +259,7 @@ struct SitePlayerDetailView: View {
 
     @ViewBuilder
     private func playerIdentity(_ p: DoublesPlayerPayload) -> some View {
-        if auth.isLoggedIn && !auth.isPreviewing {
+        if shared == nil && auth.isLoggedIn && !auth.isPreviewing {
             NavigationLink {
                 SiteEditPlayerView(name: p.name)
             } label: {
@@ -270,7 +280,7 @@ struct SitePlayerDetailView: View {
                 if let r = p.rating, let rank = p.rank {
                     Text("Rating \(String(format: "%.2f", r)) · #\(rank) of \(p.totalRanked ?? 0)")
                 }
-                if auth.isLoggedIn && !auth.isPreviewing {
+                if shared == nil && auth.isLoggedIn && !auth.isPreviewing {
                     Text("Edit player")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.tint)
@@ -317,7 +327,7 @@ struct SitePlayerDetailView: View {
         let key = cacheKey
         let cache = SiteBrowseCache.playerDetails
         let generation = cache.generation
-        let cached = await cache.loadAsync(DoublesPlayerPayload.self, key: key)
+        let cached = shared == nil ? await cache.loadAsync(DoublesPlayerPayload.self, key: key) : nil
         guard !Task.isCancelled, loadID == requestID, cache.generation == generation else { return }
         if displayedCacheKey != key || payload == nil {
             payload = cached?.value
@@ -326,7 +336,10 @@ struct SitePlayerDetailView: View {
         }
         error = nil
         loading = false
-        if !network.isConnected { return }
+        if !network.isConnected {
+            if shared != nil { error = "Connect to the internet to view shared stats." }
+            return
+        }
         if !force, cached?.isFresh() == true { return }
         loading = true
         defer { if loadID == requestID { loading = false } }
@@ -334,18 +347,19 @@ struct SitePlayerDetailView: View {
             let result: DoublesPlayerPayload
             switch section {
             case .doubles:
-                result = try await PythonAnywhereClient.shared.doublesPlayer(name: name, year: requestedYear)
+                result = try await PythonAnywhereClient.shared.doublesPlayer(name: name, year: requestedYear, shared: shared)
             case .vollis:
-                result = try await PythonAnywhereClient.shared.vollisPlayer(name: name, year: requestedYear, format: format)
+                result = try await PythonAnywhereClient.shared.vollisPlayer(name: name, year: requestedYear, format: format, shared: shared)
             case .other:
-                result = try await PythonAnywhereClient.shared.otherPlayer(name: name, year: requestedYear)
+                result = try await PythonAnywhereClient.shared.otherPlayer(name: name, year: requestedYear, shared: shared)
             }
             guard !Task.isCancelled, loadID == requestID, cacheKey == key, cache.generation == generation else { return }
             payload = result
             years = ["All years"] + result.allYears.filter { $0 != "All years" && $0 != "All" }
-            await cache.saveAsync(result, key: key, generation: generation)
+            if shared == nil { await cache.saveAsync(result, key: key, generation: generation) }
         } catch {
             guard !Task.isCancelled, loadID == requestID, cacheKey == key else { return }
+            if shared != nil { payload = nil }
             self.error = payload == nil ? error.localizedDescription : "Showing saved results. " + error.localizedDescription
         }
     }
@@ -359,7 +373,7 @@ struct SitePlayerDetailView: View {
         loadingMore = true
         defer { loadingMore = false }
         do {
-            let next = try await PythonAnywhereClient.shared.doublesPlayer(name: name, year: year, gameOffset: offset)
+            let next = try await PythonAnywhereClient.shared.doublesPlayer(name: name, year: year, gameOffset: offset, shared: shared)
             guard !Task.isCancelled, cacheKey == key, loadID == requestID,
                   SiteBrowseCache.playerDetails.generation == generation else { return }
             let existingIDs = Set((payload?.games ?? []).map(\.id))
@@ -369,6 +383,7 @@ struct SitePlayerDetailView: View {
             error = nil
         } catch {
             guard !Task.isCancelled, cacheKey == key, loadID == requestID else { return }
+            if shared != nil { payload = nil }
             self.error = "Could not load older games. " + error.localizedDescription
         }
     }

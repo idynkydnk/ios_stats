@@ -1,6 +1,51 @@
 import XCTest
+import UIKit
 
 final class RankingLayoutUITests: XCTestCase {
+    @MainActor
+    func testNumbersMatchPlayerTextSize() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["QA_WIDTH": "402", "QA_TEXT_SIZE": "large", "QA_RECORDS": "readability"]
+        app.launch()
+        defer { app.terminate() }
+        XCTAssertTrue(app.scrollViews["ranking-viewport"].waitForExistence(timeout: 15))
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Daily and season stats at default text size"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        for name in ["Alex Lee", "Sam Kim"] {
+            let nameHeight = try textHeight(app.staticTexts["ranking-\(name)-name"])
+            XCTAssertGreaterThan(nameHeight, 9)
+            let metrics = ["rank", "rating", "wins", "losses"] + (name == "Alex Lee" ? ["plusminus"] : [])
+            for metric in metrics {
+                let height = try textHeight(app.staticTexts["ranking-\(name)-\(metric)"])
+                XCTAssertGreaterThanOrEqual(height, nameHeight * 0.85, "\(name) \(metric) shrank below row text size")
+            }
+        }
+    }
+
+    // A cell's frame can be full height while its digits are drawn much smaller.
+    // Count rows of visible text against the fixture's dark card background.
+    @MainActor
+    private func textHeight(_ element: XCUIElement) throws -> CGFloat {
+        XCTAssertTrue(element.isHittable)
+        let image = element.screenshot().image
+        let cg = try XCTUnwrap(image.cgImage)
+        let stride = cg.width * 4
+        let bitmap = try XCTUnwrap(CGContext(data: nil, width: cg.width, height: cg.height,
+            bitsPerComponent: 8, bytesPerRow: stride, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue))
+        bitmap.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        let pixels = try XCTUnwrap(bitmap.data).assumingMemoryBound(to: UInt8.self)
+        let visible = (0..<cg.height).filter { row in
+            (0..<cg.width).contains { column in
+                let i = row * stride + column * 4
+                return max(pixels[i], pixels[i + 1], pixels[i + 2]) > 120
+            }
+        }
+        return CGFloat(visible.count) / image.scale
+    }
+
     @MainActor
     func testStandardAndAccessibleMetrics() throws {
         let sizes = ["large", "xxxLarge", "accessibility1", "accessibility3", "accessibility5"]

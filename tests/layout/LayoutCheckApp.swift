@@ -22,14 +22,28 @@ struct LayoutCheckApp: App {
         default: preconditionFailure("Unknown QA_TEXT_SIZE")
         }
     }
+
+    @ViewBuilder private var rankings: some View {
+        if env["QA_RECORDS"] == "readability" {
+            RankingTable(title: "Today's Stats", rows: [
+                RankingRow(name: "Alex Lee", wins: 4, losses: 1, winPct: 0.8, rating: 67.73, plusMinus: 15)
+            ], showRating: true, showPlusMinus: true, year: "2026", section: .doubles)
+            RankingTable(title: "Standings", rows: [
+                RankingRow(name: "Sam Kim", wins: 61, losses: 31, winPct: 0.66, rating: 30.13)
+            ], showRating: true, year: "2026", section: .doubles)
+        } else {
+            RankingTable(title: "Today's Stats", rows: [
+                RankingRow(name: "Alexandra Montgomery", wins: 12, losses: 3, winPct: 0.8, rating: 81.35, plusMinus: 137),
+                RankingRow(name: "Christopher Longlastname", wins: env["QA_RECORDS"] == "large" ? 1234 : 4, losses: env["QA_RECORDS"] == "large" ? 1000 : 7, winPct: 1, rating: 100, plusMinus: env["QA_RECORDS"] == "large" ? -1234 : -13)
+            ], showRating: true, showPlusMinus: true, year: "2026", section: .doubles)
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             NavigationStack {
                 ScrollView {
-                    RankingTable(title: "Today's Stats", rows: [
-                        RankingRow(name: "Alexandra Montgomery", wins: 12, losses: 3, winPct: 0.8, rating: 81.35, plusMinus: 137),
-                        RankingRow(name: "Christopher Longlastname", wins: env["QA_RECORDS"] == "large" ? 1234 : 4, losses: env["QA_RECORDS"] == "large" ? 1000 : 7, winPct: 1, rating: 100, plusMinus: env["QA_RECORDS"] == "large" ? -1234 : -13)
-                    ], showRating: true, showPlusMinus: true, year: "2026", section: .doubles)
+                    rankings
                 }
                 .frame(width: CGFloat(Double(env["QA_WIDTH"] ?? "375") ?? 375))
                 .accessibilityIdentifier("ranking-viewport")

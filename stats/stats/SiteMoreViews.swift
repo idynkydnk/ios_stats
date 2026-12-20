@@ -1629,6 +1629,7 @@ struct SiteRecapSubscriptionView: View {
 }
 
 struct SiteRecapsView: View {
+    var firstPage = 1
     @Environment(\.siteAppearance) private var appearance
     @ObservedObject private var auth = SiteAuthManager.shared
     @State private var items: [RecapItem] = []
@@ -1823,7 +1824,7 @@ struct SiteRecapsView: View {
         let loadStarted = Date()
         defer { SitePerformance.record("recaps-load", since: loadStarted) }
         guard auth.sessionReady, reset || !loading else { return }
-        let scope = "\(auth.browseCacheScope)-\(auth.isAdmin)-\(auth.statsViewRevision)-recaps-safety-v1"
+        let scope = "\(auth.browseCacheScope)-\(auth.isAdmin)-\(auth.statsViewRevision)-recaps-safety-v1-\(firstPage)"
         let requestID = UUID()
         loadID = requestID
         let cache = SiteBrowseCache.library
@@ -1841,7 +1842,7 @@ struct SiteRecapsView: View {
         loading = true
         defer { if loadID == requestID { loading = false } }
         do {
-            let result = try await PythonAnywhereClient.shared.recaps(page: reset ? 1 : page + 1)
+            let result = try await PythonAnywhereClient.shared.recaps(page: reset ? firstPage : page + 1)
             guard !Task.isCancelled, loadID == requestID, cache.generation == generation else { return }
             if reset {
                 items = result.recaps
@@ -1850,7 +1851,7 @@ struct SiteRecapsView: View {
                 items.append(contentsOf: result.recaps.filter { !existing.contains($0.id) })
             }
             page = result.page
-            total = result.recaps.isEmpty ? items.count : result.total
+            total = result.recaps.isEmpty ? items.count : max(0, result.total - (firstPage - 1) * 25)
             loaded = true
             error = nil
             await cache.saveAsync(RecapPage(recaps: items, page: page, total: total), key: scope, generation: generation)

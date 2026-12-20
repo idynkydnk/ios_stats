@@ -182,6 +182,7 @@ struct SiteSeasonDetailView: View {
     @Environment(\.siteAppearance) private var appearance
     @ObservedObject private var auth = SiteAuthManager.shared
     var id: String
+    let shared: Bool
     @State private var payload: SiteSeasonPayload?
     @State private var selectedGroupID = ""
     @State private var loading = false
@@ -192,11 +193,12 @@ struct SiteSeasonDetailView: View {
     @State private var loadedAccount: String?
     @State private var loads = SiteSeasonLoadGate()
 
-    init(id: String, initialPayload: SiteSeasonPayload? = nil) {
+    init(id: String, initialPayload: SiteSeasonPayload? = nil, shared: Bool = false, group: String? = nil) {
+        self.shared = shared
         self.id = id
         _payload = State(initialValue: initialPayload)
         _loadedAccount = State(initialValue: SiteAuthManager.shared.token)
-        _selectedGroupID = State(initialValue: initialPayload?.groups.first?.id ?? "")
+        _selectedGroupID = State(initialValue: group ?? initialPayload?.groups.first?.id ?? "")
     }
 
     private var selectedGroup: SiteSeasonGroup? {
@@ -310,7 +312,7 @@ struct SiteSeasonDetailView: View {
             Text(season.status == "Completed" ? "Season champion" : "Championship leader").font(.headline)
             ForEach(group.champions) { player in
                 NavigationLink {
-                    SiteSeasonPlayerView(seasonID: id, groupID: group.id, name: player.name)
+                    SiteSeasonPlayerView(seasonID: id, groupID: group.id, name: player.name, shared: shared)
                 } label: {
                     Text("\(player.name) · " + (group.awardMetric == "rating" ? "\(player.ratingText) rating" : "\(player.winPercent) wins"))
                 }
@@ -320,7 +322,7 @@ struct SiteSeasonDetailView: View {
             Text(season.status == "Completed" ? "Most improved" : "Most improved so far").font(.headline)
             ForEach(group.mostImproved) { player in
                 NavigationLink {
-                    SiteSeasonPlayerView(seasonID: id, groupID: group.id, name: player.name)
+                    SiteSeasonPlayerView(seasonID: id, groupID: group.id, name: player.name, shared: shared)
                 } label: { Text("\(player.name) · " + String(format: "%+.2f", player.ratingGain ?? 0)) }
             }
             if group.mostImproved.isEmpty {
@@ -336,7 +338,7 @@ struct SiteSeasonDetailView: View {
     private func standings(_ players: [SiteSeasonPlayer], group: SiteSeasonGroup, title: String) -> some View {
         RankingTable(title: title, rows: players.map(\.rankingRow), showRating: group.ratingEnabled,
                      year: "All years", section: .doubles,
-                     playerDestination: { name in AnyView(SiteSeasonPlayerView(seasonID: id, groupID: group.id, name: name)) },
+                     playerDestination: { name in AnyView(SiteSeasonPlayerView(seasonID: id, groupID: group.id, name: name, shared: shared)) },
                      playerNotes: Dictionary(uniqueKeysWithValues: players.filter { !$0.qualified }.map {
                          ($0.name, "\($0.gamesNeeded) more game\($0.gamesNeeded == 1 ? "" : "s") to qualify")
                      }))
@@ -356,12 +358,15 @@ struct SiteSeasonDetailView: View {
         loading = true; error = nil
         defer { if loads.accepts(ticket, account: auth.token) { loading = false } }
         do {
-            let result = try await PythonAnywhereClient.shared.season(id: id)
+            let result = try await PythonAnywhereClient.shared.season(id: id, shared: shared)
             guard loads.accepts(ticket, account: auth.token), !Task.isCancelled else { return }
             payload = result
             keepSelection(in: result)
         } catch {
-            if loads.accepts(ticket, account: auth.token), !Task.isCancelled { self.error = error.localizedDescription }
+            if loads.accepts(ticket, account: auth.token), !Task.isCancelled {
+                if shared { payload = nil }
+                self.error = error.localizedDescription
+            }
         }
     }
 
@@ -403,6 +408,7 @@ struct SiteSeasonPlayerView: View {
     var seasonID: String
     var groupID: String
     var name: String
+    var shared = false
     @State private var payload: SiteSeasonPayload?
     @State private var error: String?
     @State private var loading = false
@@ -445,11 +451,14 @@ struct SiteSeasonPlayerView: View {
         loading = true; error = nil
         defer { if loads.accepts(ticket, account: auth.token) { loading = false } }
         do {
-            let result = try await PythonAnywhereClient.shared.season(id: seasonID, player: name, group: groupID)
+            let result = try await PythonAnywhereClient.shared.season(id: seasonID, player: name, group: groupID.isEmpty ? nil : groupID, shared: shared)
             guard loads.accepts(ticket, account: auth.token), !Task.isCancelled else { return }
             payload = result
         } catch {
-            if loads.accepts(ticket, account: auth.token), !Task.isCancelled { self.error = error.localizedDescription }
+            if loads.accepts(ticket, account: auth.token), !Task.isCancelled {
+                if shared { payload = nil }
+                self.error = error.localizedDescription
+            }
         }
     }
 }

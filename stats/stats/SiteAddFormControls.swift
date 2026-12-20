@@ -398,6 +398,7 @@ struct SiteAddActionButton: View {
 }
 
 struct SitePlayerAvatar: View {
+    @Environment(\.sharedStats) private var shared
     @ObservedObject private var auth = SiteAuthManager.shared
     var name: String
     var size: CGFloat = 72
@@ -407,7 +408,7 @@ struct SitePlayerAvatar: View {
     private var imageURL: URL? {
         // Personal photos must use the URL returned for that account, never a
         // public lookup that might resolve a different player with the same name.
-        let url = auth.isPrivate && !auth.isPreviewing
+        let url = shared != nil || (auth.isPrivate && !auth.isPreviewing)
             ? SitePublicLink.absolute(photoUrl)
             : SitePublicLink.faceThumb(name: name, size: Int(size * 3))
         guard let url, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }

@@ -84,11 +84,12 @@ final class PythonAnywhereClient {
         try await getPublic("/api/seasons")
     }
 
-    func season(id: String, player: String? = nil, group: String? = nil) async throws -> SiteSeasonPayload {
+    func season(id: String, player: String? = nil, group: String? = nil, shared: Bool = false) async throws -> SiteSeasonPayload {
         var query: [String: String] = [:]
         if let player { query["player"] = player }
         if let group { query["group"] = group }
-        return try await getPublic("/api/seasons/\(id)", query: query)
+        let path = shared ? "/api/seasons/shared/" : "/api/seasons/"
+        return try await getPublic(path + Self.pathSegment(id), query: query)
     }
 
     func saveSeason(_ draft: SiteSeasonDraft, id: String? = nil) async throws -> SiteSeasonPayload {
@@ -214,8 +215,8 @@ final class PythonAnywhereClient {
         return try await yearsCache.load(key: metadataKey(req)) { try await self.decode(req) }
     }
 
-    func doublesStats(year: String) async throws -> DoublesStatsPayload {
-        try await get("/api/doubles/stats", query: ["year": year])
+    func doublesStats(year: String, shared: SiteSharedStats? = nil) async throws -> DoublesStatsPayload {
+        try await get("/api/doubles/stats", query: ["year": year], shared: shared)
     }
 
     func firstGamesPage(_ selection: SiteGamesSelection) async throws -> SiteGamesSnapshot {
@@ -234,12 +235,12 @@ final class PythonAnywhereClient {
         }
     }
 
-    func doublesGames(year: String? = nil, since: String? = nil, offset: Int? = nil, search: String = "") async throws -> GamesListPayload<DoublesGame> {
+    func doublesGames(year: String? = nil, since: String? = nil, offset: Int? = nil, search: String = "", shared: SiteSharedStats? = nil) async throws -> GamesListPayload<DoublesGame> {
         var q: [String: String] = [:]
         if let year { q["year"] = year }
         if let since { q["since"] = since }
         if let offset { q["limit"] = "50"; q["offset"] = String(offset); q["q"] = search }
-        return try await get("/api/doubles/games", query: q)
+        return try await get("/api/doubles/games", query: q, shared: shared)
     }
 
     func createDoubles(_ fields: [String: Any]) async throws {
@@ -256,18 +257,18 @@ final class PythonAnywhereClient {
         try await delete("/api/doubles/games/\(id)")
     }
 
-    func doublesPlayer(name: String, year: String, gameOffset: Int = 0) async throws -> DoublesPlayerPayload {
-        let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
-        return try await get("/api/doubles/players/\(encoded)", query: ["year": year, "game_limit": "30", "game_offset": String(gameOffset)])
+    func doublesPlayer(name: String, year: String, gameOffset: Int = 0, shared: SiteSharedStats? = nil) async throws -> DoublesPlayerPayload {
+        let encoded = Self.pathSegment(name)
+        return try await get("/api/doubles/players/\(encoded)", query: ["year": year, "game_limit": "30", "game_offset": String(gameOffset)], shared: shared)
     }
 
-    func oneOnOneStats(year: String, format: String) async throws -> VollisStatsPayload {
-        try await get("/api/vollis/stats", query: ["year": year, "one_on_one": "1", "format": format])
+    func oneOnOneStats(year: String, format: String, shared: SiteSharedStats? = nil) async throws -> VollisStatsPayload {
+        try await get("/api/vollis/stats", query: ["year": year, "one_on_one": "1", "format": format], shared: shared)
     }
 
-    func oneOnOneGames(year: String, format: String, offset: Int = 0, search: String = "") async throws -> GamesListPayload<VollisGame> {
+    func oneOnOneGames(year: String, format: String, offset: Int = 0, search: String = "", shared: SiteSharedStats? = nil) async throws -> GamesListPayload<VollisGame> {
         try await get("/api/vollis/games", query: ["year": year, "one_on_one": "1", "format": format,
-                                                "limit": "50", "offset": String(offset), "q": search])
+                                                "limit": "50", "offset": String(offset), "q": search], shared: shared)
     }
 
     func vollisStats(year: String) async throws -> VollisStatsPayload {
@@ -292,26 +293,26 @@ final class PythonAnywhereClient {
 
     func deleteVollis(id: Int) async throws { try await delete("/api/vollis/games/\(id)") }
 
-    func vollisPlayer(name: String, year: String, format: String = "") async throws -> DoublesPlayerPayload {
-        let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
-        return try await get("/api/vollis/players/\(encoded)", query: ["year": year, "one_on_one": "1", "format": format])
+    func vollisPlayer(name: String, year: String, format: String = "", shared: SiteSharedStats? = nil) async throws -> DoublesPlayerPayload {
+        let encoded = Self.pathSegment(name)
+        return try await get("/api/vollis/players/\(encoded)", query: ["year": year, "one_on_one": "1", "format": format], shared: shared)
     }
 
-    func otherPlayer(name: String, year: String) async throws -> DoublesPlayerPayload {
-        let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
-        return try await get("/api/other/players/\(encoded)", query: ["year": year])
+    func otherPlayer(name: String, year: String, shared: SiteSharedStats? = nil) async throws -> DoublesPlayerPayload {
+        let encoded = Self.pathSegment(name)
+        return try await get("/api/other/players/\(encoded)", query: ["year": year], shared: shared)
     }
 
-    func otherStats(year: String) async throws -> OtherStatsPayload {
-        try await get("/api/other/stats", query: ["year": year, "include_volleyball": "1", "one_on_one": "1"])
+    func otherStats(year: String, shared: SiteSharedStats? = nil) async throws -> OtherStatsPayload {
+        try await get("/api/other/stats", query: ["year": year, "include_volleyball": "1", "one_on_one": "1"], shared: shared)
     }
 
-    func otherGames(year: String? = nil, gameName: String? = nil, preview: Bool? = nil, offset: Int? = nil, search: String = "") async throws -> GamesListPayload<OtherGame> {
+    func otherGames(year: String? = nil, gameName: String? = nil, preview: Bool? = nil, offset: Int? = nil, search: String = "", shared: SiteSharedStats? = nil) async throws -> GamesListPayload<OtherGame> {
         var q: [String: String] = [:]
         if let year { q["year"] = year }
         if let gameName { q["game_name"] = gameName }
         if let offset { q["limit"] = "50"; q["offset"] = String(offset); q["q"] = search }
-        return try await get("/api/other/games", query: q, preview: preview)
+        return try await get("/api/other/games", query: q, preview: preview, shared: shared)
     }
 
     func createOther(_ fields: [String: Any]) async throws {
@@ -336,13 +337,13 @@ final class PythonAnywhereClient {
         return (groups, payload.defaultYears ?? [:], payload.vollisDefaultYear ?? "All years", payload.oneOnOneFormats ?? ["Vollis"])
     }
 
-    func volleyballStats(year: String) async throws -> OtherStatsPayload {
+    func volleyballStats(year: String, shared: SiteSharedStats? = nil) async throws -> OtherStatsPayload {
         struct VB: Codable {
             var year: String
             var allYears: [String]
             var gameCards: [SiteGameCard]
         }
-        let vb: VB = try await get("/api/volleyball/stats", query: ["year": year])
+        let vb: VB = try await get("/api/volleyball/stats", query: ["year": year], shared: shared)
         return OtherStatsPayload(
             year: vb.year, displayYear: vb.year, showingPreviousYear: false,
             minimumGames: nil, allYears: vb.allYears, stats: [], rareStats: [],
@@ -835,6 +836,10 @@ final class PythonAnywhereClient {
         return response.message
     }
 
+    func publication(kind: String, id: String) async throws -> SiteSharedPublication {
+        try await getPublic("/api/shared/\(Self.pathSegment(kind))/\(Self.pathSegment(id))")
+    }
+
     func recaps(page: Int = 1) async throws -> RecapPage {
         var req = request("/api/ai/recaps", method: "GET", query: ["page": String(page)])
         // Published recaps are also available without an account.
@@ -1034,26 +1039,36 @@ final class PythonAnywhereClient {
 
     // MARK: - HTTP
 
+    private static func pathSegment(_ value: String) -> String {
+        value.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? ""
+    }
+
     private func url(_ path: String, query: [String: String] = [:]) -> URL {
         var comps = URLComponents(url: baseURL.appendingPathComponent(path.hasPrefix("/") ? String(path.dropFirst()) : path), resolvingAgainstBaseURL: false)!
         // appendingPathComponent strips empty; keep original path
         comps = URLComponents(string: baseURL.absoluteString + (path.hasPrefix("/") ? path : "/" + path))!
         if !query.isEmpty {
             comps.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+            comps.percentEncodedQuery = comps.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         }
         return comps.url!
     }
 
-    private func request(_ path: String, method: String, query: [String: String] = [:], authed: Bool = true, preview: Bool? = nil) -> URLRequest {
-        var query = preview == false ? query : SiteAuthManager.shared.statsFilters.apiQuery(path: path, method: method, query: query)
-        if method == "GET" && (path.hasPrefix("/api/doubles/") || path == "/api/todays_doubles_dashboard") {
-            query["division"] = UserDefaults.standard.string(forKey: "stats.doublesDivision") ?? "open"
+    private func request(_ path: String, method: String, query: [String: String] = [:], authed: Bool = true, preview: Bool? = nil, shared: SiteSharedStats? = nil) -> URLRequest {
+        var query = query
+        if let shared {
+            query = shared.apiQuery(query)
+        } else {
+            if preview != false { query = SiteAuthManager.shared.statsFilters.apiQuery(path: path, method: method, query: query) }
+            if method == "GET" && (path.hasPrefix("/api/doubles/") || path == "/api/todays_doubles_dashboard") {
+                query["division"] = UserDefaults.standard.string(forKey: "stats.doublesDivision") ?? "open"
+            }
         }
         var req = URLRequest(url: url(path, query: query))
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("1", forHTTPHeaderField: "X-Stats-Account-Required")
-        if method == "GET" { req.setValue("1", forHTTPHeaderField: "X-Stats-Local-Snapshot") }
+        if method == "GET", shared == nil { req.setValue("1", forHTTPHeaderField: "X-Stats-Local-Snapshot") }
         // Add keeps game history owned, but player suggestions use enabled sources.
         let isPlayerSuggestion = path == "/api/doubles_players"
             || path == "/api/vollis_players"
@@ -1075,8 +1090,8 @@ final class PythonAnywhereClient {
         return req
     }
 
-    private func get<T: Decodable>(_ path: String, query: [String: String] = [:], preview: Bool? = nil) async throws -> T {
-        let req = request(path, method: "GET", query: query, authed: token != nil, preview: preview)
+    private func get<T: Decodable>(_ path: String, query: [String: String] = [:], preview: Bool? = nil, shared: SiteSharedStats? = nil) async throws -> T {
+        let req = request(path, method: "GET", query: query, authed: token != nil, preview: preview, shared: shared)
         return try await decode(req)
     }
 
