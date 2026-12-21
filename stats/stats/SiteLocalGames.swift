@@ -26,7 +26,17 @@ nonisolated struct SiteLocalGame: Codable, Identifiable {
         return fields["losers"] as? [String] ?? []
     }
     var isTie: Bool { fields["is_tie"] as? Bool == true }
-    var margin: Int { (fields["winner_score"] as? Int ?? 0) - (fields["loser_score"] as? Int ?? 0) }
+    var margin: Int {
+        guard !isTie else { return 0 }
+        let fields = fields
+        // The server uses the first entered individual score for each side.
+        func score(_ side: String) -> Int? {
+            if let value = fields[side + "_score"] as? Int { return value }
+            return (fields[side + "_scores"] as? [String])?.compactMap(Int.init).first
+        }
+        guard let winner = score("winner"), let loser = score("loser") else { return 0 }
+        return winner - loser
+    }
 
     @MainActor func decode<T: Decodable>(_ type: T.Type, extra: [String: Any] = [:]) -> T? {
         var json = fields
@@ -93,6 +103,11 @@ struct SiteLocalSelection {
     var filters = SiteStatsFilters()
     var search = ""
 
+    func matchesOtherToday(_ item: SiteLocalGame) -> Bool {
+        section == .doubles && item.kind == "other" &&
+            SiteLocalSelection(section: .other, year: year, filters: filters).matches(item, today: true)
+    }
+
     func matches(_ item: SiteLocalGame, today: Bool = false, now: Date = Date()) -> Bool {
         let f = item.fields
         switch section {
@@ -152,7 +167,8 @@ enum SiteLocalStats {
         let missing = missing(games, included: base?.syncedLocalGameIds, includesOwnStats: base?.includesOwnStats)
         let annual = missing.filter { selection.matches($0) }
         let today = missing.filter { selection.matches($0, today: true) }
-        guard base != nil || !annual.isEmpty || !today.isEmpty else { return nil }
+        let otherToday = missing.filter { selection.matchesOtherToday($0) }
+        guard base != nil || !annual.isEmpty || !today.isEmpty || !otherToday.isEmpty else { return nil }
         var result = base ?? DoublesStatsPayload(year: selection.year, displayYear: selection.year, showingPreviousYear: false, minimumGames: 1, allYears: [], stats: [], rareStats: [], todayStats: [], todayGameCount: 0)
         if result.showingPreviousYear && !annual.isEmpty {
             result.stats = []; result.rareStats = []; result.displayYear = selection.year; result.showingPreviousYear = false
@@ -162,6 +178,7 @@ enum SiteLocalStats {
         result.rareStats = all.filter { $0.gamesCount < result.minimumGames }
         result.todayStats = rows(result.todayStats, adding: today)
         result.todayGameCount += today.count
+        result.todayStatsByGame = todayBlocks(result.todayStatsByGame ?? [], adding: otherToday)
         return result
     }
     static func vollis(_ base: VollisStatsPayload?, games: [SiteLocalGame], selection: SiteLocalSelection) -> VollisStatsPayload? {
@@ -199,15 +216,22 @@ enum SiteLocalStats {
             card.totalGames = (card.totalGames ?? 0) + additions.count
             result.gameCards[index] = card
         }
-        for (name, additions) in Dictionary(grouping: today, by: \.gameName) {
-            if let index = result.todayStatsByGame.firstIndex(where: { $0.gameName == name }) {
-                result.todayStatsByGame[index].stats = rows(result.todayStatsByGame[index].stats, adding: additions)
-                result.todayStatsByGame[index].gameCount = (result.todayStatsByGame[index].gameCount ?? 0) + additions.count
-            } else {
-                result.todayStatsByGame.append(TodayOtherBlock(gameName: name, gameCount: additions.count, stats: rows([], adding: additions)))
-            }
-        }
+        result.todayStatsByGame = todayBlocks(result.todayStatsByGame, adding: today)
         result.todayGames = today.compactMap { $0.otherGame } + result.todayGames
         return result
+    }
+
+    private static func todayBlocks(_ base: [TodayOtherBlock], adding games: [SiteLocalGame]) -> [TodayOtherBlock] {
+        guard !games.isEmpty else { return base }
+        var blocks = base
+        for (name, additions) in Dictionary(grouping: games, by: \.gameName) {
+            if let index = blocks.firstIndex(where: { $0.gameName == name }) {
+                blocks[index].stats = rows(blocks[index].stats, adding: additions)
+                blocks[index].gameCount = (blocks[index].gameCount ?? 0) + additions.count
+            } else {
+                blocks.append(TodayOtherBlock(gameName: name, gameCount: additions.count, stats: rows([], adding: additions)))
+            }
+        }
+        return blocks.sorted { ($0.gameCount ?? 0) > ($1.gameCount ?? 0) }
     }
 }

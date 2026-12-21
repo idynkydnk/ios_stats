@@ -613,6 +613,11 @@ struct SiteAddOtherView: View {
         OtherGame.allowsTie(gameType: gameType, gameName: gameName, oneOnOne: oneOnOneOnly)
     }
 
+    private var scoreEntry: SiteOtherScoreEntry {
+        SiteOtherScoreEntry(gameName: gameName, scoreType: scoreType,
+                            winnerCount: winners.count, loserCount: losers.count, isTie: isTie)
+    }
+
     private var playerSuggestionsKey: String {
         guard !playerGameName.isEmpty else { return "" }
         let client = PythonAnywhereClient.shared
@@ -709,20 +714,11 @@ struct SiteAddOtherView: View {
                             .font(.subheadline)
                     }
 
-                    if scoreType == "team" {
-                        SiteAddScoreRow(label: isTie ? "Side 1 score" : "Winner score", value: $teamWinnerScore, field: .teamW, focus: $focused, onSubmit: { focused = .teamL })
-                        if focused == .teamW {
-                            SiteAddScoreChips(scores: siteWinnerScores(value: teamWinnerScore, defaults: winnerChips), selected: teamWinnerScore) { s in
-                                teamWinnerScore = s
-                                focused = .teamL
-                            }
-                        }
-                        SiteAddScoreRow(label: isTie ? "Side 2 score" : "Loser score", value: $teamLoserScore, field: .teamL, focus: $focused, submit: .next, onSubmit: { focused = isVollis ? .location : .comment })
-                        if focused == .teamL {
-                            SiteAddScoreChips(scores: loserChipsForTeam(), selected: teamLoserScore) { s in
-                                teamLoserScore = s
-                                focused = isVollis ? .location : .comment
-                            }
+                    if scoreEntry.scoresAfterPlayers {
+                        if scoreType == "individual" {
+                            sideScores(winner: $winnerIndiv[0], loser: $loserIndiv[0], defaults: indivChips)
+                        } else {
+                            sideScores(winner: $teamWinnerScore, loser: $teamLoserScore, defaults: winnerChips)
                         }
                     }
 
@@ -947,8 +943,12 @@ struct SiteAddOtherView: View {
             get: { side == .winner ? winners[index] : losers[index] },
             set: { if side == .winner { winners[index] = $0 } else { losers[index] = $0 } }
         )
-        SiteAddTextRow(label: isTie ? "Side \(side == .winner ? 1 : 2) player \(index + 1)" : (side == .winner ? "Winner \(index + 1)" : "Loser \(index + 1)"), text: binding, field: field, focus: $focused, submit: .done, onSubmit: {
-            focused = nil
+        let advanceOnReturn = scoreEntry.isPingPong && scoreEntry.scoresAfterPlayers
+        let label = isTie ? "Side \(side == .winner ? 1 : 2) player \(index + 1)"
+            : (side == .winner ? "Winner \(index + 1)" : "Loser \(index + 1)")
+        SiteAddTextRow(label: label, text: binding, field: field, focus: $focused, submit: advanceOnReturn ? .next : .done, onSubmit: {
+            if advanceOnReturn { advanceAfterPlayer(side: side, index: index) }
+            else { focused = nil }
         })
         if focused == field {
             SiteAddSuggestionList(names: siteFilterPlayers(players, query: binding.wrappedValue, excluding: winners + losers)) { name in
@@ -956,7 +956,7 @@ struct SiteAddOtherView: View {
                 advanceAfterPlayer(side: side, index: index)
             }
         }
-        if scoreType == "individual" {
+        if scoreType == "individual" && !scoreEntry.scoresAfterPlayers {
             let scoreField: Field = side == .winner ? .winnerIndiv(index) : .loserIndiv(index)
             let scoreBind = Binding<Int?>(
                 get: { side == .winner ? winnerIndiv[index] : loserIndiv[index] },
@@ -978,7 +978,7 @@ struct SiteAddOtherView: View {
     }
 
     private func advanceAfterPlayer(side: Side, index: Int) {
-        if scoreType == "individual" {
+        if scoreType == "individual" && !scoreEntry.scoresAfterPlayers {
             focused = side == .winner ? .winnerIndiv(index) : .loserIndiv(index)
         } else if side == .winner, index + 1 < winners.count {
             focused = .winner(index + 1)
@@ -986,7 +986,7 @@ struct SiteAddOtherView: View {
             focused = .loser(0)
         } else if index + 1 < losers.count {
             focused = .loser(index + 1)
-        } else if scoreType == "team" {
+        } else if scoreEntry.scoresAfterPlayers {
             focused = .teamW
         } else {
             focused = .comment
@@ -1042,15 +1042,34 @@ struct SiteAddOtherView: View {
         focused = .gameName
     }
 
-    private func loserChipsForTeam() -> [Int] {
-        if isTie, let score = teamWinnerScore { return [score] + loserChips.filter { $0 != score } }
+    @ViewBuilder
+    private func sideScores(winner: Binding<Int?>, loser: Binding<Int?>, defaults: [Int]) -> some View {
+        SiteAddScoreRow(label: isTie ? "Side 1 score" : "Winner score", value: winner, field: .teamW, focus: $focused, onSubmit: { focused = .teamL })
+        if focused == .teamW {
+            let scores = siteWinnerScores(value: winner.wrappedValue, defaults: scoreEntry.winnerChoices(defaults))
+            SiteAddScoreChips(scores: scores, selected: winner.wrappedValue) { score in
+                winner.wrappedValue = score
+                focused = .teamL
+            }
+        }
+        SiteAddScoreRow(label: isTie ? "Side 2 score" : "Loser score", value: loser, field: .teamL, focus: $focused, submit: .next, onSubmit: { focused = isVollis ? .location : .comment })
+        if focused == .teamL {
+            SiteAddScoreChips(scores: loserChoices(winner: winner.wrappedValue), selected: loser.wrappedValue) { score in
+                loser.wrappedValue = score
+                focused = isVollis ? .location : .comment
+            }
+        }
+    }
+
+    private func loserChoices(winner: Int?) -> [Int] {
+        if isTie, let score = winner { return [score] + loserChips.filter { $0 != score } }
         if oneOnOneOnly {
-            return teamWinnerScore.map { siteLoserScores(winner: $0) } ?? []
+            return winner.map { siteLoserScores(winner: $0) } ?? []
         }
-        if gameType.lowercased().contains("volleyball"), let w = teamWinnerScore {
-            return siteLoserScores(winner: w)
+        if gameType.lowercased().contains("volleyball"), let winner {
+            return siteLoserScores(winner: winner)
         }
-        return loserChips
+        return scoreEntry.loserChoices(winner: winner, defaults: loserChips)
     }
 
     private func configureOneOnOne() {

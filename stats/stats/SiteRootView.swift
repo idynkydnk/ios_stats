@@ -713,6 +713,7 @@ struct RankingTable: View {
     var section: GameSection
     var playerDestination: ((String) -> AnyView)? = nil
     var playerNotes: [String: String] = [:]
+    var viewAllStats: (() -> Void)? = nil
 
     private var displayedRows: [RankingRow] {
         sortLikeToday ? RankingRow.sortedForToday(rows) : rows
@@ -728,6 +729,21 @@ struct RankingTable: View {
                 stackedStandings.background(appearance.panel)
             } else {
                 tableStandings
+            }
+            if let viewAllStats {
+                Divider()
+                Button(action: viewAllStats) {
+                    HStack {
+                        Text("View full standings")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("View full standings for \(title ?? "this game")")
             }
         }
         .padding(.horizontal, 12).padding(.bottom, 16)
@@ -960,7 +976,9 @@ struct SiteStatsView: View {
         guard shared == nil else { return false }
         let included = section == .doubles ? doubles?.syncedLocalGameIds : section == .vollis ? vollis?.syncedLocalGameIds : other?.syncedLocalGameIds
         let includesOwnStats = section == .doubles ? doubles?.includesOwnStats : section == .vollis ? vollis?.includesOwnStats : other?.includesOwnStats
-        return SiteLocalStats.missing(localGames.games, included: included, includesOwnStats: includesOwnStats).contains { localSelection.matches($0) || localSelection.matches($0, today: true) }
+        return SiteLocalStats.missing(localGames.games, included: included, includesOwnStats: includesOwnStats).contains {
+            localSelection.matches($0) || localSelection.matches($0, today: true) || localSelection.matchesOtherToday($0)
+        }
     }
     @State private var loadID = UUID()
     @State private var displayedCacheKey: String?
@@ -1008,13 +1026,10 @@ struct SiteStatsView: View {
                     switch section {
                     case .doubles:
                         if let d = projectedDoubles {
-                            if d.showingPreviousYear {
-                                Text("No games yet this year. Showing \(d.displayYear).")
-                                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
-                            }
+                            let otherToday = shared == nil ? (d.todayStatsByGame ?? []) : []
                             if !d.todayStats.isEmpty {
                                 RankingTable(
-                                    title: "Today's Stats",
+                                    title: otherToday.isEmpty ? "Today's Stats" : "Today's Doubles",
                                     subtitle: gameCountLabel(d.todayGameCount),
                                     rows: filter(d.todayStats),
                                     showRating: true,
@@ -1024,7 +1039,21 @@ struct SiteStatsView: View {
                                     section: .doubles
                                 )
                             }
-                            RankingTable(title: "Standings", rows: filter(d.stats), showRating: true, year: d.displayYear, section: .doubles)
+                            SiteLimitedRows(otherToday) { block in
+                                if let name = block.gameName {
+                                    todayTable(block, year: "All years") {
+                                        selectedOtherGame = name
+                                        section = .other
+                                        selectedYear = "All years"
+                                        search = ""
+                                    }
+                                }
+                            }
+                            if d.showingPreviousYear {
+                                Text("No doubles yet this year. Showing \(d.displayYear).")
+                                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+                            }
+                            RankingTable(title: otherToday.isEmpty ? "Standings" : "Doubles standings", rows: filter(d.stats), showRating: true, year: d.displayYear, section: .doubles)
                             if !d.rareStats.isEmpty {
                                 RankingTable(title: "Fewer than \(d.minimumGames) games", rows: filter(d.rareStats), showRating: true, year: d.displayYear, section: .doubles)
                             }
@@ -1056,17 +1085,7 @@ struct SiteStatsView: View {
                                     .font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
                             }
                             SiteLimitedRows(o.todayStatsByGame.filter { selectedOtherGame.isEmpty || $0.gameName == selectedOtherGame }) { block in
-                                let count = block.gameCount ?? block.stats.count
-                                RankingTable(
-                                    title: "Today's \(block.gameName ?? "Other")",
-                                    subtitle: gameCountLabel(count),
-                                    rows: filter(block.stats),
-                                    showRating: false,
-                                    showPlusMinus: true,
-                                    sortLikeToday: true,
-                                    year: o.displayYear,
-                                    section: .other
-                                )
+                                todayTable(block, year: o.displayYear)
                             }
                             if !selectedOtherGame.isEmpty && !o.gameCards.contains(where: { $0.gameName == selectedOtherGame }) {
                                 Text("No \(selectedOtherGame) games in \(o.displayYear). Try All years.")
@@ -1115,6 +1134,20 @@ struct SiteStatsView: View {
         }
     }
 
+    private func todayTable(_ block: TodayOtherBlock, year: String, viewAllStats: (() -> Void)? = nil) -> some View {
+        RankingTable(
+            title: "Today's \(block.gameName ?? "Other")",
+            subtitle: gameCountLabel(block.gameCount ?? block.stats.count),
+            rows: filter(block.stats),
+            showRating: false,
+            showPlusMinus: true,
+            sortLikeToday: true,
+            year: year,
+            section: .other,
+            viewAllStats: viewAllStats
+        )
+    }
+
     private func filter(_ rows: [RankingRow]) -> [RankingRow] {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         if q.isEmpty { return rows }
@@ -1148,7 +1181,7 @@ struct SiteStatsView: View {
             other = nil
         }
         if let cached, !Calendar.current.isDateInToday(cached.savedAt) {
-            doubles?.todayStats = []; doubles?.todayGameCount = 0
+            doubles?.todayStats = []; doubles?.todayGameCount = 0; doubles?.todayStatsByGame = []
             vollis?.todayStats = []; vollis?.todayGameCount = 0
             other?.todayStatsByGame = []; other?.todayGames = []
         }

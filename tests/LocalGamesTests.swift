@@ -55,7 +55,53 @@ struct LocalGamesTests {
         let other = SiteLocalStats.other(nil, games: [tie], selection: SiteLocalSelection(section: .other, year: "All years"))!
         precondition(other.gameCards[0].stats.allSatisfy { $0.ties == 1 && $0.wins == 0 && $0.losses == 0 && $0.gamesCount == 1 })
         precondition(tie.otherGame?.displayWinners == ["P"])
+        // A new individual result belongs on Stats immediately, without changing doubles.
+        let ping = try ledger.add(owner: "alice", kind: "other", fields: [
+            "game_name": "Ping pong", "game_date": day + " 12:30:00", "location": "Garage",
+            "winners": ["A"], "losers": ["B"], "score_type": "individual",
+            "winner_scores": ["11"], "loser_scores": ["9"]
+        ])
+        let home = SiteLocalSelection(section: .doubles, year: String(day.prefix(4)))
+        let onlyPing = SiteLocalStats.doubles(nil, games: [ping], selection: home)!
+        precondition(onlyPing.todayGameCount == 0 && onlyPing.todayStats.isEmpty && onlyPing.stats.isEmpty)
+        let block = onlyPing.todayStatsByGame!.first!
+        precondition(block.gameName == "Ping pong" && block.gameCount == 1)
+        precondition(block.stats.first { $0.name == "A" }?.plusMinus == 2)
+        precondition(block.stats.first { $0.name == "B" }?.plusMinus == -2)
+        // A refreshed home response includes this receipt and its separate daily table.
+        let homeResponse = """
+        {"year":"2026","display_year":"2026","showing_previous_year":false,"minimum_games":1,
+         "all_years":[],"stats":[],"rare_stats":[],"today_stats":[],"today_game_count":0,
+         "synced_local_game_ids":["\(ping.id)"],"today_stats_by_game":[{"game_name":"Ping pong","game_count":1,
+           "stats":[{"name":"A","wins":1,"losses":0,"win_pct":1,"plus_minus":2},
+                    {"name":"B","wins":0,"losses":1,"win_pct":0,"plus_minus":-2}]}]}
+        """
+        let homeDecoder = JSONDecoder()
+        homeDecoder.keyDecodingStrategy = .convertFromSnakeCase
+        let synced = try homeDecoder.decode(DoublesStatsPayload.self, from: Data(homeResponse.utf8))
+        let mixed = SiteLocalStats.doubles(synced, games: [first, ping], selection: home)!
+        precondition(mixed.todayGameCount == 1 && mixed.todayStatsByGame?.first?.gameCount == 1)
+        precondition(mixed.todayStats.first { $0.name == "A" }?.plusMinus == 6)
+        let secondPing = try ledger.add(owner: "alice", kind: "other", fields: [
+            "game_name": "Ping pong", "game_date": day, "winners": ["B"], "losers": ["A"],
+            "winner_score": 11, "loser_score": 0
+        ])
+        let combined = SiteLocalStats.doubles(synced, games: [ping, secondPing], selection: home)!
+        precondition(combined.todayStatsByGame?.count == 1 && combined.todayStatsByGame?.first?.gameCount == 2)
+        precondition(combined.todayStatsByGame?.first?.stats.first { $0.name == "A" }?.plusMinus == -9)
+        var otherAccount = onlyPing
+        otherAccount.includesOwnStats = false
+        otherAccount.todayStatsByGame = []
+        precondition(SiteLocalStats.doubles(otherAccount, games: [ping], selection: home)?.todayStatsByGame?.isEmpty == true)
+        var filteredHome = home
+        filteredHome.filters.location = "Beach"
+        precondition(SiteLocalStats.doubles(nil, games: [ping], selection: filteredHome) == nil)
+        filteredHome.filters = SiteStatsFilters(startDay: "2000-01-01", endDay: "2000-01-02")
+        precondition(SiteLocalStats.doubles(nil, games: [ping], selection: filteredHome) == nil)
+        let old = try ledger.add(owner: "alice", kind: "other", fields: ["game_name": "Ping pong", "game_date": "2020-11-01"])
+        precondition(SiteLocalStats.doubles(nil, games: [old], selection: home) == nil)
         let singles = try ledger.add(owner: "alice", kind: "other", fields: ["winners": ["A"], "losers": ["C"], "one_on_one": true, "game_name": "No jump", "game_type": "Volleyball", "game_date": day + " 12:00:00"])
+        precondition(SiteLocalStats.doubles(nil, games: [singles], selection: home) == nil)
         let v = SiteLocalStats.vollis(nil, games: [singles], selection: SiteLocalSelection(section: .vollis, year: "All years", game: "No jump"))!
         precondition(v.stats.first { $0.name == "A" }?.wins == 1)
         precondition(singles.vollisGame?.winner == "A")

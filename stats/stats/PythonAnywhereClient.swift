@@ -216,7 +216,9 @@ final class PythonAnywhereClient {
     }
 
     func doublesStats(year: String, shared: SiteSharedStats? = nil) async throws -> DoublesStatsPayload {
-        try await get("/api/doubles/stats", query: ["year": year], shared: shared)
+        var query = ["year": year]
+        if shared == nil { query["include_other_today"] = "1" }
+        return try await get("/api/doubles/stats", query: query, shared: shared)
     }
 
     func firstGamesPage(_ selection: SiteGamesSelection) async throws -> SiteGamesSnapshot {

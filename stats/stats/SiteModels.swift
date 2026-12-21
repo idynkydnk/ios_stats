@@ -152,6 +152,7 @@ struct DoublesStatsPayload: Codable {
     var rareStats: [RankingRow]
     var todayStats: [RankingRow]
     var todayGameCount: Int
+    var todayStatsByGame: [TodayOtherBlock]? = nil
 }
 
 struct DoublesGame: Codable, Identifiable, Hashable {
