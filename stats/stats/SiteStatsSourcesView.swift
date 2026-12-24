@@ -12,7 +12,7 @@ struct SiteStatsSourcesView: View {
             Section {
                 Text(payload?.canSelectOnly == true
                      ? "Tap a name to show only that account’s stats. Use the switches to combine accounts, or turn off My stats to leave yours out. Other accounts’ games are read-only here."
-                     : "Your own games are always included. Other games stay in their owner's database and are read-only here. Stats and ratings use the databases you select.")
+                     : "Your own games are always included. Choose KT Stats or anyone who shares stats and has saved at least one game. You can view their games and include them in your stats and ratings, but you can’t edit them.")
                     .font(.subheadline).foregroundStyle(.secondary)
                 if let payload {
                     ForEach(payload.sources) { source in
@@ -40,11 +40,11 @@ struct SiteStatsSourcesView: View {
             }
             if payload?.isPrivate == true {
                 Section("Sharing") {
-                    Toggle("Let the existing group include my stats", isOn: Binding(
+                    Toggle("Let anyone signed in include my stats", isOn: Binding(
                         get: { payload?.shareStats ?? false },
                         set: { enabled in Task { await updateSharing(enabled) } }
                     ))
-                    Text("New accounts can include KT Stats only. Kyle can include your stats as the administrator. Turning sharing off removes access for other users.")
+                    Text("When sharing is on, your name appears here for others once you save a game. Turning it off removes your stats from their combined views. Kyle can still include them as administrator. Anyone with a link you share to your own stats can still view them without signing in.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
