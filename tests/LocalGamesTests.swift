@@ -8,6 +8,17 @@ enum SitePublicLink {
 @main
 struct LocalGamesTests {
     @MainActor static func main() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let years = try decoder.decode(YearsPayload.self, from: Data("""
+        {"doubles":[],"vollis":[],"other":[],"locations":["Forest Park, Gainesville, Florida, USA"],
+         "location_tree":[{"label":"Florida","value":"Florida, USA","children":[
+             {"label":"Gainesville","value":"Gainesville, Florida, USA","children":[
+                 {"label":"Forest Park","value":"Forest Park, Gainesville, Florida, USA","children":[]}]}]}]}
+        """.utf8))
+        let state = years.locationTree![0]
+        let city = state.children[0]
+        precondition(city.children[0].value == years.locations![0])
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
         let file = dir.appendingPathComponent("games.json")
@@ -47,6 +58,15 @@ struct LocalGamesTests {
         precondition(SiteLocalStats.doubles(nil, games: restored.games, selection: selection) == nil)
         selection.division = "open"; selection.filters.location = "Park"
         precondition(SiteLocalStats.doubles(nil, games: restored.games, selection: selection) == nil)
+        selection.filters.location = "Beach, —, —, —"
+        precondition(selection.matches(first))
+        let parkFields = fields.merging(["location": city.children[0].value]) { _, value in value }
+        let park = try ledger.add(owner: "alice", kind: "doubles", fields: parkFields)
+        for scope in [state.value, city.value, city.children[0].value] {
+            selection.filters.location = scope
+            precondition(selection.matches(park))
+            precondition(!selection.matches(first))
+        }
         selection.filters = SiteStatsFilters(startDay: "2000-01-01", endDay: "2000-01-02")
         precondition(!selection.matches(first))
         selection.filters = SiteStatsFilters(); selection.search = "missing player"
@@ -123,8 +143,6 @@ struct LocalGamesTests {
         var foreignOther = other
         foreignOther.includesOwnStats = false
         precondition(SiteLocalStats.other(foreignOther, games: [tie], selection: SiteLocalSelection(section: .other, year: "All years"))!.gameCards[0].stats[0].ties == 1)
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
         let gamesPage = try decoder.decode(GamesListPayload<DoublesGame>.self, from: Data("{\"games\":[],\"includes_own_stats\":false}".utf8))
         precondition(gamesPage.includesOwnStats == false)
         let player = try decoder.decode(DoublesPlayerPayload.self, from: Data("{\"includes_own_stats\":false}".utf8))

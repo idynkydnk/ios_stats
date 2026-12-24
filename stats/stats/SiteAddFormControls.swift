@@ -110,10 +110,11 @@ private func siteLastGameLocationKey() -> String {
 }
 
 func siteLastGameLocation() -> String {
+    if let last = UserDefaults.standard.string(forKey: siteLastGameLocationKey()), !last.isEmpty { return last }
     if SiteAuthManager.shared.username?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "tyler" {
         return "The Oasis"
     }
-    return UserDefaults.standard.string(forKey: siteLastGameLocationKey()) ?? ""
+    return ""
 }
 
 func siteRememberGameLocation(_ location: String) {
@@ -132,11 +133,12 @@ struct SiteAddTextRow<Field: Hashable>: View {
     var submit: SubmitLabel = .next
     var onSubmit: () -> Void
     var onFocus: () -> Void = {}
+    var wraps = false
 
     var body: some View {
         let isFocused = focus.wrappedValue == field
         ZStack(alignment: .trailing) {
-            TextField(label, text: $text)
+            TextField(label, text: $text, axis: wraps ? .vertical : .horizontal)
                 .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
                 .keyboardType(keyboard)

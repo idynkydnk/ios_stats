@@ -126,7 +126,10 @@ struct SiteLocalSelection {
         if filters.hasDates && (item.day < filters.startDay || item.day > filters.endDay) { return false }
         let location = f["location"] as? String ?? ""
         if filters.missingLocation && !location.isEmpty { return false }
-        if !filters.missingLocation && !filters.location.isEmpty && location.caseInsensitiveCompare(filters.location) != .orderedSame { return false }
+        if !filters.missingLocation && !filters.location.isEmpty {
+            let labels = SiteGameLocationLabel.shared
+            guard labels.matches(location, scope: filters.location) else { return false }
+        }
         let text = (item.winners + item.losers + [item.gameName, location, f["comments"] as? String ?? f["comment"] as? String ?? ""]).joined(separator: " ")
         return search.split { $0.isWhitespace || $0 == "," }.allSatisfy { text.localizedCaseInsensitiveContains(String($0)) }
     }

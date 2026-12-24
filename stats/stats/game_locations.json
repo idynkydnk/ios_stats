@@ -1,0 +1,52 @@
+{
+  "mapCredit": "Court boundaries based on © OpenStreetMap contributors, ODbL https://www.openstreetmap.org/copyright",
+  "states": {
+    "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California",
+    "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia",
+    "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois",
+    "IN": "Indiana", "IA": "Iowa", "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana",
+    "ME": "Maine", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota",
+    "MS": "Mississippi", "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada",
+    "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York",
+    "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma", "OR": "Oregon",
+    "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota",
+    "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia",
+    "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming"
+  },
+  "venues": [
+    {
+      "place": "Forest Park", "town": "Gainesville", "state": "Florida",
+      "aliases": ["Abby Wambach Park"],
+      "bounds": [29.63598, -82.39165, 29.63674, -82.39104]
+    },
+    {
+      "place": "Bayhead", "town": "Largo", "state": "Florida",
+      "aliases": ["Bayhead Action Park", "Bayhead Sports Complex", "Largo Bayhead Sports Complex", "Bayhead Complex"],
+      "bounds": [27.91310, -82.78904, 27.91367, -82.78806]
+    },
+    {
+      "place": "8th Street Courts", "town": "Hermosa Beach", "state": "California",
+      "aliases": [],
+      "bounds": [33.85878, -118.40145, 33.85951, -118.4008]
+    },
+    {
+      "place": "Hermosa Beach Pier Courts", "town": "Hermosa Beach", "state": "California",
+      "aliases": [],
+      "bounds": [33.86021, -118.40307, 33.86389, -118.40137]
+    },
+    {
+      "place": "Manhattan Beach Pier Courts", "town": "Manhattan Beach", "state": "California",
+      "aliases": [],
+      "bounds": [33.88255, -118.41262, 33.88419, -118.41119]
+    },
+    {
+      "place": "Frenchy's Rockaway Grill", "town": "Clearwater", "state": "Florida",
+      "aliases": ["Clearwater Beach", "Frenchy’s Rockaway Grill", "Frenchys Rockaway Grill"],
+      "bounds": [27.98324, -82.82884, 27.98393, -82.82765]
+    },
+    {
+      "place": "The Oasis", "town": "Dunedin", "state": "Florida",
+      "aliases": []
+    }
+  ]
+}

@@ -23,11 +23,12 @@ fields; update the answers if live hosting/provider practices differ.
 | Other Data | Birth dates and other optional profile details; hosting network records |
 | Fitness | Volleyball participation, scores, performance and rankings |
 | Health | Optional player height |
-| Precise Location | A manually entered specific court or venue may identify attendance |
-| Coarse Location | A manually entered broader game area |
+| Precise Location | A suggested or manually entered court or venue may identify attendance |
+| Coarse Location | A suggested or manually entered town or broader game area |
 
-There is no device GPS request or HealthKit integration. Manual collection still
-counts. Face ID/Touch ID biometrics stay on the device; uploaded face photos are
+Game entry requests a single foreground location with permission. Stats uses
+Apple’s geocoder to look up place names when needed. Only the editable label
+is included with the game. There is no background tracking or HealthKit integration. Face ID/Touch ID biometrics stay on the device; uploaded face photos are
 separate content. There is no advertising or cross-company ad tracking in the
 reviewed source. Do not claim other purposes such as Analytics or Marketing
 unless the actual service uses the data that way. Confirm hosting logs and

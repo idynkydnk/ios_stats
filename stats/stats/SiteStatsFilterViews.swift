@@ -48,7 +48,7 @@ struct SiteLocationFilterView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var auth = SiteAuthManager.shared
     var onApply: () -> Void = {}
-    @State private var locations: [String] = []
+    @State private var locations: [SiteLocationOption] = []
     @State private var loading = true
     @State private var error: String?
     var body: some View {
@@ -59,10 +59,10 @@ struct SiteLocationFilterView: View {
             Button { choose("", missing: true) } label: {
                 row("No location yet", selected: auth.statsFilters.missingLocation)
             }
-            ForEach(locations, id: \.self) { location in
-                Button { choose(location, missing: false) } label: {
-                    row(location, selected: !auth.statsFilters.missingLocation && auth.statsFilters.location == location)
-                }
+            ForEach(locations) { location in
+                SiteLocationBranch(option: location,
+                                   selected: auth.statsFilters.missingLocation ? "" : auth.statsFilters.location,
+                                   depth: 0) { choose($0, missing: false) }
             }
             if loading { ProgressView("Loading locations…") }
             if let error { Text(error).foregroundStyle(.red); Button("Retry") { Task { await load() } } }
@@ -90,8 +90,50 @@ struct SiteLocationFilterView: View {
                 error = "Location selection needs the latest server update."
                 return
             }
-            locations = values
+            // Older cached year responses have only individual locations.
+            locations = result.locationTree ?? values.map {
+                SiteLocationOption(label: $0, value: $0, children: [])
+            }
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+    }
+}
+
+private struct SiteLocationBranch: View {
+    let option: SiteLocationOption
+    let selected: String
+    let depth: Int
+    let choose: (String) -> Void
+    @State private var expanded = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { choose(option.value) } label: {
+                HStack {
+                    Text(option.label).multilineTextAlignment(.leading)
+                    Spacer()
+                    if selected == option.value { Image(systemName: "checkmark") }
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityAddTraits(selected == option.value ? .isSelected : [])
+            if !option.children.isEmpty {
+                Button { expanded.toggle() } label: {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel((expanded ? "Collapse " : "Expand ") + option.label)
+            }
+        }
+        .buttonStyle(.borderless)
+        .padding(.leading, CGFloat(depth) * 18)
+        .onAppear { if selected.hasSuffix(", " + option.value) { expanded = true } }
+        if expanded {
+            ForEach(option.children) { child in
+                SiteLocationBranch(option: child, selected: selected, depth: depth + 1, choose: choose)
+            }
+        }
     }
 }
 

@@ -19,7 +19,7 @@ struct SiteAddDoublesView: View {
     @State private var winnerScore: Int?
     @State private var loserScore: Int?
     @State private var comments = ""
-    @State private var location = siteLastGameLocation()
+    @StateObject private var gameLocation = SiteGameLocation()
     @State private var players: [String] = []
     @State private var playerSuggestionsRevision = UUID()
     @State private var error: String?
@@ -77,7 +77,7 @@ struct SiteAddDoublesView: View {
                     }
 
                     SiteAddCommentRow(text: $comments, field: .comment, focus: $focused)
-                    SiteAddTextRow(label: "Location (optional)", text: $location, field: .location, focus: $focused, submit: .done, onSubmit: { focused = nil })
+                    SiteGameLocationRow(location: gameLocation, isNew: gameToEdit == nil, field: Field.location, focus: $focused)
 
                     HStack(spacing: 8) {
                         SiteAddActionButton(title: saving ? "Saving…" : (gameToEdit == nil ? "Save" : "Update"), filled: true, disabled: saving) {
@@ -217,7 +217,7 @@ struct SiteAddDoublesView: View {
         loser1 = g.loser1 ?? ""; loser2 = g.loser2 ?? ""
         winnerScore = g.winnerScore; loserScore = g.loserScore
         comments = g.comment
-        location = g.location ?? siteLastGameLocation()
+        gameLocation.enter(g.location ?? "")
     }
 
     private func applyRematch() {
@@ -240,7 +240,7 @@ struct SiteAddDoublesView: View {
     private func clearForm(focusFirst: Bool) {
         winner1 = ""; winner2 = ""; loser1 = ""; loser2 = ""
         winnerScore = nil; loserScore = nil; comments = ""
-        location = siteLastGameLocation()
+        gameLocation.nextGame()
         error = nil
         if focusFirst { focused = .w1 }
     }
@@ -260,7 +260,8 @@ struct SiteAddDoublesView: View {
         saving = true
         banner = nil
         error = nil
-        let cleanLocation = location.trimmingCharacters(in: .whitespacesAndNewlines)
+        gameLocation.cancel()
+        let cleanLocation = SiteGameLocationLabel.shared.normalized(gameLocation.text)
         var fields: [String: Any] = [
             "winner1": names[0], "winner2": names[1],
             "loser1": names[2], "loser2": names[3],
@@ -331,7 +332,7 @@ struct SiteAddVollisView: View {
     @State private var loser = ""
     @State private var winnerScore: Int?
     @State private var loserScore: Int?
-    @State private var location = siteLastGameLocation()
+    @StateObject private var gameLocation = SiteGameLocation()
     @State private var players: [String] = []
     @State private var playerSuggestionsRevision = UUID()
     @State private var todayGames: [VollisGame] = []
@@ -393,7 +394,7 @@ struct SiteAddVollisView: View {
                         }
                     }
 
-                    SiteAddTextRow(label: "Location (optional)", text: $location, field: .location, focus: $focused, submit: .done, onSubmit: { focused = nil })
+                    SiteGameLocationRow(location: gameLocation, isNew: gameToEdit == nil, field: Field.location, focus: $focused)
 
                     HStack(spacing: 8) {
                         SiteAddActionButton(title: saving ? "Saving…" : (gameToEdit == nil ? "Save" : "Update"), filled: true, disabled: saving || !auth.isLoggedIn) {
@@ -454,7 +455,7 @@ struct SiteAddVollisView: View {
         if let g = gameToEdit {
             winner = g.winner ?? ""; loser = g.loser ?? ""
             winnerScore = g.winnerScore; loserScore = g.loserScore
-            location = g.location ?? siteLastGameLocation()
+            gameLocation.enter(g.location ?? "")
         }
         await refreshToday()
     }
@@ -482,7 +483,7 @@ struct SiteAddVollisView: View {
     private func clearForm() {
         winner = ""; loser = ""
         winnerScore = nil; loserScore = nil
-        location = siteLastGameLocation()
+        gameLocation.nextGame()
         error = nil
         focused = .winner
     }
@@ -499,7 +500,8 @@ struct SiteAddVollisView: View {
         saving = true
         banner = nil
         error = nil
-        let cleanLocation = location.trimmingCharacters(in: .whitespacesAndNewlines)
+        gameLocation.cancel()
+        let cleanLocation = SiteGameLocationLabel.shared.normalized(gameLocation.text)
         var fields: [String: Any] = [
             "winner": w, "loser": l,
             "winner_score": ws, "loser_score": ls,
@@ -569,7 +571,7 @@ struct SiteAddOtherView: View {
     @State private var teamWinnerScore: Int?
     @State private var teamLoserScore: Int?
     @State private var comment = ""
-    @State private var location = siteLastGameLocation()
+    @StateObject private var gameLocation = SiteGameLocation()
     @State private var knownNames: [String] = PythonAnywhereClient.shared.cachedOtherGameCatalog?.suggestedNames ?? []
     @State private var knownFormats: [String] = PythonAnywhereClient.shared.cachedOtherGameCatalog?.oneOnOneFormats ?? ["Vollis"]
     @State private var loadingGameNames = false
@@ -725,7 +727,7 @@ struct SiteAddOtherView: View {
                     if !isVollis {
                         SiteAddCommentRow(text: $comment, field: .comment, focus: $focused)
                     }
-                    SiteAddTextRow(label: "Location (optional)", text: $location, field: .location, focus: $focused, submit: .done, onSubmit: { focused = nil })
+                    SiteGameLocationRow(location: gameLocation, isNew: gameToEdit == nil, field: Field.location, focus: $focused)
 
                     HStack(spacing: 8) {
                         SiteAddActionButton(title: saving ? "Saving…" : (gameToEdit == nil ? "Save" : "Update"), filled: true, disabled: saving) { Task { await save() } }
@@ -841,7 +843,7 @@ struct SiteAddOtherView: View {
         teamWinnerScore = game.winnerScore
         teamLoserScore = game.loserScore
         comment = game.comment ?? ""
-        location = game.location ?? ""
+        gameLocation.enter(game.location ?? "")
     }
 
     private func savedEntryPlayers() -> [String] {
@@ -1037,7 +1039,7 @@ struct SiteAddOtherView: View {
         gameType = oneOnOneOnly ? "Volleyball" : ""
         scoreType = "team"
         resizeSlots(winnerCount: 1, loserCount: 1)
-        location = siteLastGameLocation()
+        gameLocation.nextGame()
         error = nil
         focused = .gameName
     }
@@ -1198,7 +1200,8 @@ struct SiteAddOtherView: View {
         saving = true
         banner = nil
         error = nil
-        let cleanLocation = location.trimmingCharacters(in: .whitespacesAndNewlines)
+        gameLocation.cancel()
+        let cleanLocation = SiteGameLocationLabel.shared.normalized(gameLocation.text)
         var fields: [String: Any] = [
             "game_type": gameType, "game_name": gameName.trimmingCharacters(in: .whitespaces),
             "winners": w, "losers": l,

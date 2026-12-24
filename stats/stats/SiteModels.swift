@@ -562,8 +562,16 @@ struct TodaysDoublesDashboard: Codable {
     var games: [DoublesGame]
 }
 
+nonisolated struct SiteLocationOption: Codable, Sendable, Identifiable {
+    let label: String
+    let value: String
+    let children: [SiteLocationOption]
+    var id: String { value }
+}
+
 nonisolated struct YearsPayload: Codable, Sendable {
     var locations: [String]? = nil
+    var locationTree: [SiteLocationOption]? = nil
     var doubles: [String]
     var vollis: [String]
     var other: [String]
