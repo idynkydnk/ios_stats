@@ -1022,5 +1022,6 @@ struct StatsSourcesPayload: Codable {
     var sources: [StatsSource]
     var shareStats: Bool
     var isPrivate: Bool
+    var recapSharingNotice: String? = nil
     var canSelectOnly: Bool? = nil
 }

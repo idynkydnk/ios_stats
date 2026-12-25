@@ -32,7 +32,7 @@ struct SiteMoreView: View {
                         Label {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("2026 in Review")
-                                Text("Doubles and local Coed highlights")
+                                Text("Doubles highlights by location")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         } icon: { Image(systemName: "sunset.fill") }

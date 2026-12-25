@@ -44,6 +44,10 @@ struct SiteStatsSourcesView: View {
                         get: { payload?.shareStats ?? false },
                         set: { enabled in Task { await updateSharing(enabled) } }
                     ))
+                    if let notice = payload?.recapSharingNotice {
+                        Text(notice)
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Text("When sharing is on, your name appears here for others once you save a game. Turning it off removes your stats from their combined views. Kyle can still include them as administrator. Anyone with a link you share to your own stats can still view them without signing in.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
