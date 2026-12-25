@@ -104,7 +104,9 @@ enum SiteRecapReaderStyle {
         let encoded = String(data: try! JSONEncoder().encode(css), encoding: .utf8)!
         return """
         (function() {
-          if (!document.querySelector('.recap-body')) return;
+          const review = document.documentElement.hasAttribute('data-year-review');
+          if (!review && !document.querySelector('.recap-body')) return;
+          if (review) document.documentElement.classList.toggle('sr-light', \(light));
           document.documentElement.classList.add('stats-app-reader');
           var style = document.getElementById('stats-app-embed');
           if (!style) {

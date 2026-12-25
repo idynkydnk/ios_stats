@@ -1007,6 +1007,7 @@ struct SiteStatsView: View {
                     if let shared {
                         SiteSharedStatsHeader(selection: shared)
                     } else {
+                        if search.isEmpty { SiteReviewFeature() }
                         SiteStatsFilterSummary(scope: .init(section: section.rawValue, year: selectedYear, game: selectedOtherGame))
                         OtherGameNavigation(section: $section, selection: $selectedOtherGame, selectedYear: $selectedYear)
                     }

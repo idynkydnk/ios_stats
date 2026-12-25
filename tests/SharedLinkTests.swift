@@ -57,6 +57,7 @@ struct SharedLinkTests {
         precondition(link("/games/2025/?page=9223372036854775807").stats!.offset == 0)
         precondition(link("/player/2025/Kyle?start_date=bad").stats!.selection["start_date"] == "bad")
         let cases: [(String, SiteSharedLink.Destination)] = [
+            ("/2026-in-review/?view=signed", .review2026),
             ("/recap/abc_-123/?published=1&v=11", .recap("abc_-123")),
             ("/flyer/123-xy", .flyer("123-xy")),
             ("/season/s/z_123/?group=doubles%3Aopen&player=Alex+Jones&preview=3", .season(id: "z_123", shared: true, group: "doubles:open", player: "Alex Jones")),
@@ -89,6 +90,7 @@ struct SharedLinkTests {
         precondition(SiteSharedLink.recapResult(from: link("/flyer/abc/").url, to: playerLink.url, origin: origin) == nil)
 
         let blocked = [
+            "/2026-in-review/edit/",
             "/login", "/logout", "/admin/", "/api/doubles/stats", "/edit/2/",
             "/delete/9/", "/links", "/static/image.png", "/recap/", "/recap/x/og.jpg",
             "/recap/id/instagram.zip", "/flyer/id/download.jpg", "/season/s/x/image.png",

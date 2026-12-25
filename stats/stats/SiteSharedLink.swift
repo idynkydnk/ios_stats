@@ -99,7 +99,7 @@ nonisolated struct SiteSharedLink: Identifiable, Hashable {
         case browse(SiteSharedStats)
         case recap(String), flyer(String)
         case season(id: String, shared: Bool, group: String?, player: String?)
-        case recaps(Int), flyers, seasons, summary, players, tournaments
+        case recaps(Int), flyers, seasons, summary, players, tournaments, review2026
     }
 
     let id = UUID()
@@ -184,6 +184,7 @@ nonisolated struct SiteSharedLink: Identifiable, Hashable {
         case ("ai-recaps", 1): destination = .recaps(min(Int.max / 50, max(1, Int(query["page"] ?? "") ?? 1)))
         case ("flyers", 1): destination = .flyers
         case ("seasons", 1): destination = .seasons
+        case ("2026-in-review", 1): destination = .review2026
         case ("ai_summary", 1): destination = .summary
         case ("player_list", 1): destination = .players
         case ("tournaments", 1): destination = .tournaments

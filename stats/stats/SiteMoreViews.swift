@@ -23,6 +23,9 @@ struct SiteMoreView: View {
                 }
 
                 Section {
+                    NavigationLink { SiteYearInReview() } label: {
+                        Label("2026 in Review", systemImage: "sunset.fill")
+                    }
                     if auth.isLoggedIn {
                         NavigationLink { SitePlayersView() } label: {
                             Label("Players", systemImage: "person.2.fill")
