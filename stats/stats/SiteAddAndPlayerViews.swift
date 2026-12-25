@@ -121,7 +121,7 @@ struct SitePlayerDetailView: View {
             if let shared {
                 SiteSharedStatsHeader(selection: shared)
             } else {
-                SiteStatsFilterSummary()
+                SiteStatsFilterSummary(scope: .init(section: section.rawValue, year: year, game: format, player: name))
                 HStack {
                     Text("Year").font(.subheadline.weight(.semibold))
                     Spacer()

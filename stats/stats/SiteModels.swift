@@ -569,6 +569,11 @@ nonisolated struct SiteLocationOption: Codable, Sendable, Identifiable {
     var id: String { value }
 }
 
+nonisolated struct SiteLocationChoices: Decodable, Sendable {
+    let locationTree: [SiteLocationOption]
+    let hasMissingLocation: Bool
+}
+
 nonisolated struct YearsPayload: Codable, Sendable {
     var locations: [String]? = nil
     var locationTree: [SiteLocationOption]? = nil

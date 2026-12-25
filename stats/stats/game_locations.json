@@ -25,6 +25,11 @@
       "bounds": [27.91310, -82.78904, 27.91367, -82.78806]
     },
     {
+      "place": "TK", "town": "Hermosa Beach", "state": "California",
+      "aliases": ["1st Street", "1st St", "1st Street Courts", "First Street Courts"],
+      "bounds": [33.85366, -118.39923, 33.85455, -118.39870]
+    },
+    {
       "place": "8th Street Courts", "town": "Hermosa Beach", "state": "California",
       "aliases": [],
       "bounds": [33.85878, -118.40145, 33.85951, -118.4008]
@@ -40,9 +45,24 @@
       "bounds": [33.88255, -118.41262, 33.88419, -118.41119]
     },
     {
+      "place": "Marine Ave", "town": "Manhattan Beach", "state": "California",
+      "aliases": ["Marine Avenue", "Marine Ave Courts", "Marine Avenue Courts"],
+      "bounds": [33.89149, -118.41708, 33.89315, -118.41625]
+    },
+    {
       "place": "Frenchy's Rockaway Grill", "town": "Clearwater", "state": "Florida",
       "aliases": ["Clearwater Beach", "Frenchy’s Rockaway Grill", "Frenchys Rockaway Grill"],
       "bounds": [27.98324, -82.82884, 27.98393, -82.82765]
+    },
+    {
+      "place": "South Bay Table Tennis", "town": "Torrance", "state": "California",
+      "aliases": ["South Bay Table Tennis Center"],
+      "bounds": [33.84117, -118.33937, 33.84127, -118.33927]
+    },
+    {
+      "place": "Wecksteins’ House", "town": "Redondo Beach", "state": "California",
+      "aliases": ["Wecksteins' House", "Wecksteins House"],
+      "neighborhood": [33.81, -118.38, 33.82, -118.37]
     },
     {
       "place": "The Oasis", "town": "Dunedin", "state": "Florida",

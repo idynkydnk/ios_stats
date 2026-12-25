@@ -215,6 +215,10 @@ final class PythonAnywhereClient {
         return try await yearsCache.load(key: metadataKey(req)) { try await self.decode(req) }
     }
 
+    func locationChoices(query: [String: String]) async throws -> SiteLocationChoices {
+        try await get("/api/years", query: query)
+    }
+
     func doublesStats(year: String, shared: SiteSharedStats? = nil) async throws -> DoublesStatsPayload {
         var query = ["year": year]
         if shared == nil { query["include_other_today"] = "1" }

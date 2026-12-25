@@ -28,6 +28,16 @@ struct StatsFiltersTests {
         precondition(query["start_date"] == filters.startDay && query["end_date"] == filters.endDay && query["location"] == filters.location)
         var missing = filters
         missing.missingLocation = true
+        let doubles = SiteLocationScope(section: "doubles", year: "2026", game: "Catan", search: "Alex")
+        let scoped = doubles.query(division: "women", filters: missing)
+        precondition(scoped == ["location_section": "doubles", "division": "women", "year": "All years",
+                                "start_date": filters.startDay, "end_date": filters.endDay, "q": "Alex"])
+        let other = SiteLocationScope(section: "other", year: "2025", game: "Ping pong", player: "Tom")
+        precondition(other.query(division: "open", filters: unchanged) ==
+                     ["location_section": "other", "year": "2025", "game_name": "Ping pong", "player": "Tom"])
+        let singles = SiteLocationScope(section: "vollis", year: "All", game: "Cut shots")
+        precondition(singles.query(division: "open", filters: unchanged) ==
+                     ["location_section": "vollis", "year": "All years", "format": "Cut shots"])
         precondition(missing.query["missing"] == "1" && missing.query["location"] == nil)
         precondition(filters.cacheKey != missing.cacheKey && filters.cacheKey != SiteStatsFilters().cacheKey)
         let sameDay = SiteStatsFilters(startDay: "2026-10-24", endDay: "2026-10-24")

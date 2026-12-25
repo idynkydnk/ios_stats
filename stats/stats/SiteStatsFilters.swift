@@ -1,5 +1,30 @@
 import Foundation
 
+/// The location menu keeps the current results' scope but offers alternatives
+/// to the selected location, across all pages of games.
+nonisolated struct SiteLocationScope: Equatable, Sendable {
+    let section: String
+    let year: String
+    var game = ""
+    var player = ""
+    var search = ""
+
+    func query(division: String, filters: SiteStatsFilters) -> [String: String] {
+        var values = ["location_section": section,
+                      "year": filters.hasDates || year == "All" ? "All years" : year]
+        if filters.hasDates {
+            values["start_date"] = filters.startDay
+            values["end_date"] = filters.endDay
+        }
+        if section == "doubles" { values["division"] = division }
+        if section == "other" && !game.isEmpty { values["game_name"] = game }
+        if section == "vollis" && !game.isEmpty { values["format"] = game }
+        if !player.isEmpty { values["player"] = player }
+        if !search.isEmpty { values["q"] = search }
+        return values
+    }
+}
+
 /// Date-only values stay the same on devices in different time zones.
 nonisolated struct SiteStatsFilters: Codable, Equatable, Sendable {
     var startDay = ""

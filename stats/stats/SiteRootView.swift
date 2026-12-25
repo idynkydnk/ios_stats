@@ -368,7 +368,8 @@ struct SiteRootView: View {
                 .id(addNavigationID)
                 .tabItem { Label("Add", systemImage: "plus.circle.fill") }
                 .tag(2)
-            SiteMoreView(onHome: { selectedTab = 0 })
+            SiteMoreView(locationScope: .init(section: section.rawValue, year: selectedYear.wrappedValue,
+                                              game: selectedOtherGame), onHome: { selectedTab = 0 })
                 .tabItem { Label("More", systemImage: "line.3.horizontal") }
                 .tag(3)
         }
@@ -1006,7 +1007,7 @@ struct SiteStatsView: View {
                     if let shared {
                         SiteSharedStatsHeader(selection: shared)
                     } else {
-                        SiteStatsFilterSummary()
+                        SiteStatsFilterSummary(scope: .init(section: section.rawValue, year: selectedYear, game: selectedOtherGame))
                         OtherGameNavigation(section: $section, selection: $selectedOtherGame, selectedYear: $selectedYear)
                     }
                     if hasLocalChanges {
@@ -1317,7 +1318,8 @@ struct SiteGamesView: View {
                     if let shared {
                         SiteSharedStatsHeader(selection: shared)
                     } else {
-                        SiteStatsFilterSummary()
+                        SiteStatsFilterSummary(scope: .init(section: section.rawValue, year: selectedYear,
+                                                            game: selectedOtherGame, search: search))
                         OtherGameNavigation(section: $section, selection: $selectedOtherGame, selectedYear: $selectedYear)
                     }
                     Section {

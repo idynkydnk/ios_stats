@@ -7,6 +7,9 @@ struct GameLocationTests {
             from: Data(contentsOf: URL(fileURLWithPath: "stats/stats/game_locations.json")))
         let park = "Forest Park, Gainesville, Florida, USA"
         let beach = "Frenchy's Rockaway Grill, Clearwater, Florida, USA"
+        let tk = "TK, Hermosa Beach, California, USA"
+        let marine = "Marine Ave, Manhattan Beach, California, USA"
+        let wecksteins = "Wecksteins’ House, Redondo Beach, California, USA"
         for (raw, label) in [
             ("", ""), ("forest park", park), ("Abby Wambach Park, Gainesville, FL, US", park),
             ("Clearwater, Florida", beach), ("Clearwater Beach, Florida", beach),
@@ -15,6 +18,11 @@ struct GameLocationTests {
             ("Clearwater Beach", beach), ("Clearwater Beach, Clearwater, Florida, United States", beach),
             ("—, —, New Jersey, United States", "New Jersey, USA"),
             ("The Oasis", "The Oasis, Dunedin, Florida, USA"),
+            ("tk", tk), ("1st Street, Hermosa Beach, CA", tk),
+            ("Marine Avenue Courts", marine), ("Marine Ave, Manhattan Beach", marine),
+            ("Wecksteins' House", wecksteins), ("Wecksteins House, Redondo Beach, CA", wecksteins),
+            ("Redondo Beach, CA", "Redondo Beach, California, USA"),
+            ("1st Street, Manhattan Beach, CA", "1st Street, Manhattan Beach, California, USA"),
             ("Forest Park, Portland, OR, USA", "Forest Park, Portland, Oregon, USA"),
             ("St. Pete, Florida", "St. Petersburg, Florida, USA"),
             ("New Jersey", "New Jersey, USA"),
@@ -28,6 +36,16 @@ struct GameLocationTests {
         precondition(catalog.nearby(latitude: 29.63618, longitude: -82.39129, accuracy: 10)?.label == park)
         precondition(catalog.nearby(latitude: 29.6365275, longitude: -82.39134, accuracy: 500) == nil)
         precondition(catalog.nearby(latitude: 29.65, longitude: -82.34, accuracy: 5) == nil)
+        for (lat, lon, label) in [
+            (33.84122, -118.33932, "South Bay Table Tennis, Torrance, California, USA"),
+            (33.85380, -118.39881, tk), (33.85414, -118.39912, tk),
+            (33.85910, -118.40110, "8th Street Courts, Hermosa Beach, California, USA"),
+            (33.86210, -118.40209, "Hermosa Beach Pier Courts, Hermosa Beach, California, USA"),
+            (33.88350, -118.41200, "Manhattan Beach Pier Courts, Manhattan Beach, California, USA"),
+            (33.89162, -118.41645, marine), (33.89302, -118.41695, marine)
+        ] {
+            precondition(catalog.nearby(latitude: lat, longitude: lon, accuracy: 12)?.label == label)
+        }
         for v in catalog.venues {
             guard let b = v.bounds else { continue }
             let lon = (b[1] + b[3]) / 2
@@ -42,6 +60,15 @@ struct GameLocationTests {
         let both = SiteGameLocationLabel(venues: [far,close], states: [:])
         precondition(both.nearby(latitude: 29.65, longitude: -82.34, accuracy: 5)?.label == close.label)
         let oasis = catalog.venues.first { $0.place == "The Oasis" }!
+        let redondo = catalog.venues.first { $0.label == wecksteins }!
+        precondition(redondo.bounds == nil && redondo.lookupArea == nil)
+        let region = redondo.neighborhood!
+        let lat = (region[0] + region[2]) / 2
+        let lon = (region[1] + region[3]) / 2
+        precondition(catalog.nearby(latitude: lat, longitude: lon, accuracy: 100)?.label == wecksteins)
+        precondition(catalog.lookupCell(latitude: lat, longitude: lon, accuracy: 10) == nil)
+        precondition(catalog.nearby(latitude: lat, longitude: region[3], accuracy: 10) == nil)
+        precondition(catalog.nearby(latitude: lat, longitude: lon, accuracy: 151) == nil)
         let box = oasis.neighborhood!
         precondition(oasis.lookupArea == nil && oasis.bounds == nil)
         let x = (box[1] + box[3]) / 2

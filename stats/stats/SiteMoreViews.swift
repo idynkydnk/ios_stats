@@ -3,6 +3,7 @@ import Combine
 import PhotosUI
 
 struct SiteMoreView: View {
+    let locationScope: SiteLocationScope
     var onHome: () -> Void
     @Environment(\.siteAppearance) private var appearance
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -37,7 +38,7 @@ struct SiteMoreView: View {
                     NavigationLink { SiteTimeFrameView(onApply: onHome) } label: {
                         Label("Custom time frame", systemImage: "calendar")
                     }
-                    NavigationLink { SiteLocationFilterView(onApply: onHome) } label: {
+                    NavigationLink { SiteLocationFilterView(scope: locationScope, onApply: onHome) } label: {
                         Label("Location", systemImage: "mappin.and.ellipse")
                     }
                     if auth.isLoggedIn {
@@ -895,7 +896,7 @@ struct SiteVolleyballView: View {
 
     var body: some View {
         ScrollView {
-            SiteStatsFilterSummary()
+            SiteStatsFilterSummary(scope: .init(section: "volleyball", year: year))
             if let p = payload {
                 SiteLimitedRows(p.gameCards) { card in
                     RankingTable(title: card.gameName, rows: card.stats, showRating: false, year: year, section: .other)

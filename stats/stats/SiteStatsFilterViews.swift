@@ -47,19 +47,26 @@ struct SiteTimeFrameView: View {
 struct SiteLocationFilterView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var auth = SiteAuthManager.shared
+    @AppStorage("stats.doublesDivision") private var division = "open"
+    let scope: SiteLocationScope
     var onApply: () -> Void = {}
-    @State private var locations: [SiteLocationOption] = []
+    @State private var choices: SiteLocationChoices?
     @State private var loading = true
     @State private var error: String?
+    private var query: [String: String] {
+        scope.query(division: division, filters: auth.statsFilters)
+    }
     var body: some View {
         List {
             Button { choose("", missing: false) } label: {
                 row("All locations", selected: auth.statsFilters.location.isEmpty && !auth.statsFilters.missingLocation)
             }
-            Button { choose("", missing: true) } label: {
-                row("No location yet", selected: auth.statsFilters.missingLocation)
+            if choices?.hasMissingLocation == true {
+                Button { choose("", missing: true) } label: {
+                    row("No location yet", selected: auth.statsFilters.missingLocation)
+                }
             }
-            ForEach(locations) { location in
+            ForEach(choices?.locationTree ?? []) { location in
                 SiteLocationBranch(option: location,
                                    selected: auth.statsFilters.missingLocation ? "" : auth.statsFilters.location,
                                    depth: 0) { choose($0, missing: false) }
@@ -68,7 +75,7 @@ struct SiteLocationFilterView: View {
             if let error { Text(error).foregroundStyle(.red); Button("Retry") { Task { await load() } } }
         }
         .navigationTitle("Location")
-        .task(id: auth.browseCacheScope) { await load() }
+        .task(id: query.merging(["account": auth.browseCacheScope]) { _, new in new }) { await load() }
     }
     private func row(_ title: String, selected: Bool) -> some View {
         HStack { Text(title); Spacer(); if selected { Image(systemName: "checkmark") } }
@@ -81,19 +88,17 @@ struct SiteLocationFilterView: View {
         onApply()
     }
     private func load() async {
-        loading = true; error = nil
-        defer { loading = false }
+        loading = true; error = nil; choices = nil
+        let requested = query
+        let account = auth.browseCacheScope
+        defer { if !Task.isCancelled { loading = false } }
         do {
-            let result = try await PythonAnywhereClient.shared.years()
+            let result = try await PythonAnywhereClient.shared.locationChoices(query: requested)
             try Task.checkCancellation()
-            guard let values = result.locations else {
-                error = "Location selection needs the latest server update."
-                return
-            }
-            // Older cached year responses have only individual locations.
-            locations = result.locationTree ?? values.map {
-                SiteLocationOption(label: $0, value: $0, children: [])
-            }
+            guard account == auth.browseCacheScope, query == requested else { return }
+            choices = result
+        } catch is DecodingError {
+            if !Task.isCancelled { self.error = "Location selection needs the latest server update." }
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }
@@ -139,13 +144,14 @@ private struct SiteLocationBranch: View {
 
 struct SiteStatsFilterSummary: View {
     @ObservedObject private var auth = SiteAuthManager.shared
+    let scope: SiteLocationScope
     var body: some View {
         if auth.statsFilters.isActive {
             VStack(alignment: .leading, spacing: 6) {
                 Text(auth.statsFilters.summary).font(.subheadline)
                 HStack {
                     NavigationLink("Dates") { SiteTimeFrameView() }
-                    NavigationLink("Location") { SiteLocationFilterView() }
+                    NavigationLink("Location") { SiteLocationFilterView(scope: scope) }
                     Button("Clear filters") { auth.setStatsFilters(SiteStatsFilters()) }
                 }.font(.caption)
             }.padding(.horizontal)
