@@ -2,7 +2,7 @@ import SwiftUI
 import Combine
 import CoreLocation
 
-/// A single foreground reading for the visible game form. Only the label leaves the form.
+/// A single foreground reading for the visible game form. Only the label is saved.
 @MainActor
 final class SiteGameLocation: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
     @Published private(set) var text = ""
@@ -11,6 +11,7 @@ final class SiteGameLocation: NSObject, ObservableObject, @preconcurrency CLLoca
     @Published private(set) var showsMapCredit = false
     private var manager: CLLocationManager?
     private var geocoder: CLGeocoder?
+    private var lookupTask: Task<Void, Never>?
     private var timeout: Task<Void, Never>?
     private var manual = false
     private var requested = false
@@ -37,6 +38,8 @@ final class SiteGameLocation: NSObject, ObservableObject, @preconcurrency CLLoca
     }
 
     func cancel(_ reason: String = "") {
+        lookupTask?.cancel()
+        lookupTask = nil
         timeout?.cancel()
         timeout = nil
         manager?.delegate = nil
@@ -97,16 +100,29 @@ final class SiteGameLocation: NSObject, ObservableObject, @preconcurrency CLLoca
         let catalog = SiteGameLocationLabel.shared
         if let venue = catalog.nearby(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude,
                                       accuracy: fix.horizontalAccuracy) {
-            accept(venue)
-            showsMapCredit = true
+            accept(venue.label)
+            if venue.neighborhood != nil {
+                message = "Suggested from your general area. Change it if needed."
+            }
+            showsMapCredit = venue.bounds != nil
             return
         }
         let lookup = CLGeocoder()
         geocoder = lookup
-        Task { [weak self] in
+        lookupTask = Task { [weak self] in
             guard self?.manager === source else { return }
+            let point = fix.coordinate
+            if let cell = catalog.lookupCell(latitude: point.latitude, longitude: point.longitude,
+                                              accuracy: fix.horizontalAccuracy),
+               let place = try? await PythonAnywhereClient.shared.nearbyVenue(cell: cell),
+               let label = catalog.privateLabel(place, latitude: point.latitude, longitude: point.longitude) {
+                guard !Task.isCancelled, self?.manager === source else { return }
+                self?.accept(label)
+                return
+            }
+            guard !Task.isCancelled, self?.manager === source else { return }
             let results = try? await lookup.reverseGeocodeLocation(fix, preferredLocale: Locale(identifier: "en_US"))
-            guard let self, self.manager === source else { return }
+            guard !Task.isCancelled, let self, self.manager === source else { return }
             guard let result = results?.first,
                   let label = catalog.detected(areas: result.areasOfInterest ?? [], town: result.locality,
                                                state: result.administrativeArea,

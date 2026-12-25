@@ -46,7 +46,13 @@
     },
     {
       "place": "The Oasis", "town": "Dunedin", "state": "Florida",
-      "aliases": []
+      "aliases": [],
+      "neighborhood": [28.04, -82.76, 28.05, -82.75]
+    },
+    {
+      "place": "Dan’s House", "town": "Gainesville", "state": "Florida",
+      "aliases": ["Dan's House"],
+      "lookupArea": [29.50, -82.55, 29.85, -82.10]
     }
   ]
 }

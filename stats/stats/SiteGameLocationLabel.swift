@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 /// Same catalog and location order as the website. Available offline for saved games.
 nonisolated struct SiteGameLocationLabel: Decodable {
@@ -8,8 +9,15 @@ nonisolated struct SiteGameLocationLabel: Decodable {
         let state: String
         let aliases: [String]
         let bounds: [Double]?
+        let lookupArea: [Double]?
+        let neighborhood: [Double]?
 
         var label: String { [place, town, state, "USA"].joined(separator: ", ") }
+
+        func coversTown(_ lat: Double, _ lon: Double) -> Bool {
+            guard let box = lookupArea, box.count == 4 else { return false }
+            return box[0] <= lat && lat <= box[2] && box[1] <= lon && lon <= box[3]
+        }
     }
 
     let venues: [Venue]
@@ -23,12 +31,39 @@ nonisolated struct SiteGameLocationLabel: Decodable {
         return catalog
     }()
 
-    func nearby(latitude: Double, longitude: Double, accuracy: Double) -> String? {
-        guard (0...50).contains(accuracy) else { return nil }
-        return venues.first { venue in
-            guard let b = venue.bounds, b.count == 4 else { return false }
-            return (b[0]...b[2]).contains(latitude) && (b[1]...b[3]).contains(longitude)
-        }?.label
+    func nearby(latitude: Double, longitude: Double, accuracy: Double) -> Venue? {
+        guard (0...150).contains(accuracy), (-90...90).contains(latitude),
+              (-180...180).contains(longitude) else { return nil }
+        var nearest = Double.infinity
+        var court: Venue?
+        var area: Venue?
+        let scale = cos(latitude * .pi / 180)
+        for venue in venues {
+            // A whole grid square is one suggestion. A mapped court takes priority.
+            if let box = venue.neighborhood, box.count == 4,
+               box[0] <= latitude, latitude < box[2], box[1] <= longitude, longitude < box[3] {
+                area = venue
+            }
+            guard accuracy <= 50, let b = venue.bounds, b.count == 4 else { continue }
+            let distance = 111320 * hypot(max(b[0] - latitude, 0, latitude - b[2]),
+                                          max(b[1] - longitude, 0, longitude - b[3]) * scale)
+            if distance <= 75 && distance < nearest {
+                court = venue
+                nearest = distance
+            }
+        }
+        return court ?? area
+    }
+
+    func lookupCell(latitude: Double, longitude: Double, accuracy: Double) -> String? {
+        guard (0...50).contains(accuracy), venues.contains(where: { $0.coversTown(latitude, longitude) })
+        else { return nil }
+        let key = "stats-venue-v1/\(Int(floor(latitude * 5000)))/\(Int(floor(longitude * 5000)))"
+        return SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    func privateLabel(_ place: String, latitude: Double, longitude: Double) -> String? {
+        venues.first { $0.place == place && $0.coversTown(latitude, longitude) }?.label
     }
 
     private func stateName(_ value: String) -> String? {
@@ -91,7 +126,7 @@ nonisolated struct SiteGameLocationLabel: Decodable {
         // A placemark's name can be a home address. Only suggest recreational points of interest.
         let place = accuracy <= 50 ? areas.first { name in
             if venues.contains(where: { venue in
-                venue.town.caseInsensitiveCompare(town) == .orderedSame &&
+                venue.bounds != nil && venue.town.caseInsensitiveCompare(town) == .orderedSame &&
                     venue.state == stateName(state ?? "") && isUS(country) &&
                     ([venue.place] + venue.aliases).contains { $0.caseInsensitiveCompare(name) == .orderedSame }
             }) { return true }

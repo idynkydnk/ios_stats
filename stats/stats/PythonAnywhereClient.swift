@@ -1122,6 +1122,19 @@ final class PythonAnywhereClient {
         return try await decode(req)
     }
 
+    /// A short read-only lookup. Never include a location in a URL or offline write queue.
+    func nearbyVenue(cell: String) async throws -> String? {
+        guard token != nil else { return nil }
+        struct Match: Decodable { let place: String? }
+        var req = request("/api/game-location/nearby", method: "POST", preview: false)
+        req.timeoutInterval = 2.5
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try encoder.encode(["cell": cell])
+        let (data, response) = try await session.data(for: req)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return try decoder.decode(Match.self, from: data).place
+    }
+
     func requireLocalGameSync() async throws {
         struct Capability: Decodable { var version: Int }
         let capability: Capability = try await get("/api/mobile-sync")
