@@ -20,6 +20,11 @@
       "bounds": [29.63598, -82.39165, 29.63674, -82.39104]
     },
     {
+      "place": "University Village South Sand Volleyball Courts", "town": "Gainesville", "state": "Florida",
+      "aliases": ["UVS Sand Volleyball Courts", "University Village South", "UF Beach Volleyball Courts", "UVS"],
+      "bounds": [29.63782, -82.37043, 29.63807, -82.36954]
+    },
+    {
       "place": "Bayhead", "town": "Largo", "state": "Florida",
       "aliases": ["Bayhead Action Park", "Bayhead Sports Complex", "Largo Bayhead Sports Complex", "Bayhead Complex"],
       "bounds": [27.91310, -82.78904, 27.91367, -82.78806]
@@ -35,6 +40,11 @@
       "bounds": [33.85878, -118.40145, 33.85951, -118.4008]
     },
     {
+      "place": "Kelly Courts", "town": "Hermosa Beach", "state": "California",
+      "aliases": ["Kelly Courts — Basketball Courts", "Kelly Courts - Basketball Courts", "Kelly Basketball Courts"],
+      "bounds": [33.86185, -118.39525, 33.86220, -118.39482]
+    },
+    {
       "place": "Hermosa Beach Pier Courts", "town": "Hermosa Beach", "state": "California",
       "aliases": [],
       "bounds": [33.86021, -118.40307, 33.86389, -118.40137]
@@ -48,6 +58,16 @@
       "place": "Marine Ave", "town": "Manhattan Beach", "state": "California",
       "aliases": ["Marine Avenue", "Marine Ave Courts", "Marine Avenue Courts"],
       "bounds": [33.89149, -118.41708, 33.89315, -118.41625]
+    },
+    {
+      "place": "Crest Lake Park", "town": "Clearwater", "state": "Florida",
+      "aliases": ["Crest Lake", "Crest Lake Park Volleyball Courts"],
+      "bounds": [27.96493, -82.77378, 27.96529, -82.77321]
+    },
+    {
+      "place": "Chris’ Beachside Bar", "town": "St. Pete Beach", "state": "Florida",
+      "aliases": ["Chris' Beachside Bar", "Chris’ Bar", "Chris' Bar", "Chris Beachside Bar"],
+      "bounds": [27.72009, -82.74125, 27.72035, -82.74086]
     },
     {
       "place": "Frenchy's Rockaway Grill", "town": "Clearwater", "state": "Florida",

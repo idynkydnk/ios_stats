@@ -1126,6 +1126,17 @@ final class PythonAnywhereClient {
         return try await decode(req)
     }
 
+    func recentGameLocations() async throws -> [String] {
+        guard token != nil else { return [] }
+        struct Recent: Decodable { let locations: [String] }
+        var req = request("/api/game-location/recent", method: "GET", preview: false)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.timeoutInterval = 3
+        let (data, response) = try await session.data(for: req)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { return [] }
+        return try decoder.decode(Recent.self, from: data).locations
+    }
+
     /// A short read-only lookup. Never include a location in a URL or offline write queue.
     func nearbyVenue(cell: String) async throws -> String? {
         guard token != nil else { return nil }

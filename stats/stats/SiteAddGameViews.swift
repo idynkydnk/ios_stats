@@ -77,7 +77,9 @@ struct SiteAddDoublesView: View {
                     }
 
                     SiteAddCommentRow(text: $comments, field: .comment, focus: $focused)
-                    SiteGameLocationRow(location: gameLocation, isNew: gameToEdit == nil, field: Field.location, focus: $focused)
+                    SiteGameLocationRow(location: gameLocation, isNew: gameToEdit == nil, field: Field.location, focus: $focused) {
+                        Task { await save() }
+                    }
 
                     HStack(spacing: 8) {
                         SiteAddActionButton(title: saving ? "Saving…" : (gameToEdit == nil ? "Save" : "Update"), filled: true, disabled: saving) {
@@ -256,6 +258,10 @@ struct SiteAddDoublesView: View {
             error = "Four unique player names required."
             return
         }
+        if gameToEdit == nil && gameLocation.reviewBeforeSave() {
+            focused = nil
+            return
+        }
         var savedGame: SiteSavedGameReceipt?
         saving = true
         banner = nil
@@ -394,7 +400,9 @@ struct SiteAddVollisView: View {
                         }
                     }
 
-                    SiteGameLocationRow(location: gameLocation, isNew: gameToEdit == nil, field: Field.location, focus: $focused)
+                    SiteGameLocationRow(location: gameLocation, isNew: gameToEdit == nil, field: Field.location, focus: $focused) {
+                        Task { await save() }
+                    }
 
                     HStack(spacing: 8) {
                         SiteAddActionButton(title: saving ? "Saving…" : (gameToEdit == nil ? "Save" : "Update"), filled: true, disabled: saving || !auth.isLoggedIn) {
@@ -494,6 +502,10 @@ struct SiteAddVollisView: View {
         let l = loser.trimmingCharacters(in: .whitespaces)
         guard let ws = winnerScore, let ls = loserScore, ws > ls, w != l, !w.isEmpty, !l.isEmpty else {
             error = "Check names and scores."
+            return
+        }
+        if gameToEdit == nil && gameLocation.reviewBeforeSave() {
+            focused = nil
             return
         }
         var savedGame: SiteSavedGameReceipt?
@@ -727,7 +739,9 @@ struct SiteAddOtherView: View {
                     if !isVollis {
                         SiteAddCommentRow(text: $comment, field: .comment, focus: $focused)
                     }
-                    SiteGameLocationRow(location: gameLocation, isNew: gameToEdit == nil, field: Field.location, focus: $focused)
+                    SiteGameLocationRow(location: gameLocation, isNew: gameToEdit == nil, field: Field.location, focus: $focused) {
+                        Task { await save() }
+                    }
 
                     HStack(spacing: 8) {
                         SiteAddActionButton(title: saving ? "Saving…" : (gameToEdit == nil ? "Save" : "Update"), filled: true, disabled: saving) { Task { await save() } }
@@ -1196,6 +1210,10 @@ struct SiteAddOtherView: View {
         }
         if oneOnOneOnly { gameType = "Volleyball" }
         if gameType.isEmpty { gameType = isTie ? "Other" : (knownTypes.first ?? "Other") }
+        if gameToEdit == nil && gameLocation.reviewBeforeSave() {
+            focused = nil
+            return
+        }
         var savedGame: SiteSavedGameReceipt?
         saving = true
         banner = nil

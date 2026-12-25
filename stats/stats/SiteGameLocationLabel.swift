@@ -121,6 +121,41 @@ nonisolated struct SiteGameLocationLabel: Decodable {
         return value == selected || value.hasSuffix(", " + selected)
     }
 
+    /// Rank the entrant's own places first. A town alone is only a search area.
+    func venueChoices(for location: String, recent: [String]) -> [String] {
+        let current = normalized(location, historical: false)
+        let parts = current.components(separatedBy: ", ")
+        let town = parts.suffix(3).joined(separator: ", ")
+        let publicVenues = venues.filter { $0.bounds != nil }
+        let history = recent.map { normalized($0, historical: false) }
+        let previous = history.first { label in
+            label.contains(", ") || publicVenues.contains { $0.town.caseInsensitiveCompare(label) == .orderedSame }
+        }
+        let scope = current.isEmpty ? previous?.components(separatedBy: ", ").suffix(3)
+            .joined(separator: ", ") ?? "" : town
+        let area = publicVenues.first { $0.town.caseInsensitiveCompare(scope) == .orderedSame }
+            .map { [$0.town, $0.state, "USA"].joined(separator: ", ") } ?? scope
+        var seen = Set([current.lowercased()])
+        var choices = [String]()
+        for item in history + publicVenues.map(\.label) {
+            let label = item.lowercased()
+            guard item.components(separatedBy: ", ").count >= 4,
+                  (area.isEmpty ? history.contains(item) : label.hasSuffix(", " + area.lowercased())),
+                  seen.insert(label).inserted else { continue }
+            choices.append(item)
+            if choices.count == 4 { break }
+        }
+        return choices
+    }
+
+    func needsVenue(_ raw: String) -> Bool {
+        let value = normalized(raw, historical: false)
+        let parts = value.components(separatedBy: ", ")
+        if value.isEmpty { return true }
+        if parts.count < 4, let last = parts.last, isUS(last) { return true }
+        return venues.contains { $0.town.caseInsensitiveCompare(value) == .orderedSame }
+    }
+
     func detected(areas: [String], town: String?, state: String?, country: String?, accuracy: Double) -> String? {
         guard let town, !town.isEmpty, let country, !country.isEmpty else { return nil }
         // A placemark's name can be a home address. Only suggest recreational points of interest.

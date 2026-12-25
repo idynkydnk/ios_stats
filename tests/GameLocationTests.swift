@@ -6,8 +6,34 @@ struct GameLocationTests {
         let catalog = try JSONDecoder().decode(SiteGameLocationLabel.self,
             from: Data(contentsOf: URL(fileURLWithPath: "stats/stats/game_locations.json")))
         let park = "Forest Park, Gainesville, Florida, USA"
+        let uvs = "University Village South Sand Volleyball Courts, Gainesville, Florida, USA"
+        let town = "Gainesville, Florida, USA"
+        precondition(catalog.needsVenue(town))
+        precondition(catalog.needsVenue(""))
+        precondition(catalog.needsVenue("Gainesville"))
+        precondition(!catalog.needsVenue(uvs))
+        precondition(!catalog.needsVenue("UVS"))
+        precondition(catalog.normalized("UVS Sand Volleyball Courts") == uvs)
+        precondition(catalog.nearby(latitude: 29.63794, longitude: -82.36998, accuracy: 10)?.label == uvs)
+        precondition(catalog.nearby(latitude: 29.63794, longitude: -82.36998, accuracy: 100) == nil)
+        precondition(catalog.venueChoices(for: "", recent: []) == [])
+        precondition(catalog.venueChoices(for: "", recent: [town]) == [park, uvs])
+        precondition(catalog.venueChoices(for: "Gainesville", recent: []) == [park, uvs])
+        precondition(catalog.venueChoices(for: "", recent: ["Gainesville"]) == [park, uvs])
+        precondition(catalog.venueChoices(for: "Gainesville, FL", recent: []) == [park, uvs])
+        precondition(catalog.venueChoices(for: "Gainesville, GA", recent: []) == [])
+        precondition(catalog.venueChoices(for: town, recent: ["TK", uvs, "UVS", town]) == [uvs, park])
+        precondition(catalog.venueChoices(for: uvs, recent: [town]) == [park])
         let beach = "Frenchy's Rockaway Grill, Clearwater, Florida, USA"
+        let crest = "Crest Lake Park, Clearwater, Florida, USA"
+        let chris = "Chris’ Beachside Bar, St. Pete Beach, Florida, USA"
+        precondition(catalog.normalized("Crest Lake") == crest)
+        precondition(catalog.normalized("Chris' Bar") == chris)
+        precondition(catalog.nearby(latitude: 27.72020, longitude: -82.74110, accuracy: 12)?.label == chris)
+        precondition(catalog.nearby(latitude: 27.96522, longitude: -82.77330, accuracy: 12)?.label == crest)
+        precondition(catalog.nearby(latitude: 27.96501, longitude: -82.77373, accuracy: 12)?.label == crest)
         let tk = "TK, Hermosa Beach, California, USA"
+        let kelly = "Kelly Courts, Hermosa Beach, California, USA"
         let marine = "Marine Ave, Manhattan Beach, California, USA"
         let wecksteins = "Wecksteins’ House, Redondo Beach, California, USA"
         for (raw, label) in [
@@ -19,6 +45,7 @@ struct GameLocationTests {
             ("—, —, New Jersey, United States", "New Jersey, USA"),
             ("The Oasis", "The Oasis, Dunedin, Florida, USA"),
             ("tk", tk), ("1st Street, Hermosa Beach, CA", tk),
+            ("Kelly Courts — Basketball Courts", kelly), ("Kelly Courts, Hermosa Beach, CA", kelly),
             ("Marine Avenue Courts", marine), ("Marine Ave, Manhattan Beach", marine),
             ("Wecksteins' House", wecksteins), ("Wecksteins House, Redondo Beach, CA", wecksteins),
             ("Redondo Beach, CA", "Redondo Beach, California, USA"),
@@ -40,6 +67,7 @@ struct GameLocationTests {
             (33.84122, -118.33932, "South Bay Table Tennis, Torrance, California, USA"),
             (33.85380, -118.39881, tk), (33.85414, -118.39912, tk),
             (33.85910, -118.40110, "8th Street Courts, Hermosa Beach, California, USA"),
+            (33.86202, -118.39504, kelly),
             (33.86210, -118.40209, "Hermosa Beach Pier Courts, Hermosa Beach, California, USA"),
             (33.88350, -118.41200, "Manhattan Beach Pier Courts, Manhattan Beach, California, USA"),
             (33.89162, -118.41645, marine), (33.89302, -118.41695, marine)

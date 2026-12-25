@@ -9,6 +9,8 @@ final class SiteGameLocation: NSObject, ObservableObject, @preconcurrency CLLoca
     @Published private(set) var finding = false
     @Published private(set) var message = ""
     @Published private(set) var showsMapCredit = false
+    @Published var reviewing = false
+    private var confirmed: String?
     private var manager: CLLocationManager?
     private var geocoder: CLGeocoder?
     private var lookupTask: Task<Void, Never>?
@@ -19,9 +21,26 @@ final class SiteGameLocation: NSObject, ObservableObject, @preconcurrency CLLoca
 
     func enter(_ value: String) {
         cancel()
+        confirmed = nil
         manual = true
         showsMapCredit = false
         text = value
+    }
+
+    func reviewBeforeSave() -> Bool {
+        guard confirmed != text else { return false }
+        let catalog = SiteGameLocationLabel.shared
+        guard !manual || catalog.needsVenue(text) else { return false }
+        // Freeze the label while the player decides, even if GPS finishes late.
+        cancel()
+        reviewing = true
+        return true
+    }
+
+    func confirm(_ value: String) {
+        enter(value)
+        confirmed = value
+        reviewing = false
     }
 
     func beginNewGame() {
@@ -54,6 +73,7 @@ final class SiteGameLocation: NSObject, ObservableObject, @preconcurrency CLLoca
 
     func locate() {
         cancel()
+        confirmed = nil
         finding = true
         let source = CLLocationManager()
         manager = source
@@ -148,6 +168,9 @@ struct SiteGameLocationRow<Field: Hashable>: View {
     let isNew: Bool
     let field: Field
     let focus: FocusState<Field?>.Binding
+    let onConfirm: () -> Void
+    @ObservedObject private var auth = SiteAuthManager.shared
+    @State private var recent: [String] = []
     @Environment(\.scenePhase) private var scene
 
     var body: some View {
@@ -185,6 +208,32 @@ struct SiteGameLocationRow<Field: Hashable>: View {
                 Text(location.message).font(.caption).foregroundStyle(.secondary)
             }
         }
+        .confirmationDialog("Where did you play?", isPresented: $location.reviewing, titleVisibility: .visible) {
+            let catalog = SiteGameLocationLabel.shared
+            let current = catalog.normalized(location.text, historical: false)
+            let choices = catalog.venueChoices(for: current, recent: recent + [siteLastGameLocation()])
+            if !current.isEmpty && !catalog.needsVenue(current) {
+                Button("Save at " + current) { confirm(current) }
+            }
+            ForEach(choices, id: \.self) { label in
+                Button("Save at " + label) { confirm(label) }
+            }
+            Button("Enter a different place") { focus.wrappedValue = field }
+            if catalog.needsVenue(current) {
+                Button(current.isEmpty ? "Save without a location" : "Save with just " + current) {
+                    confirm(current)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Check the venue before saving. You can change it if you played somewhere else.")
+        }
+        .task(id: auth.username) {
+            recent = []
+            guard isNew, let username = auth.username else { return }
+            let items = (try? await PythonAnywhereClient.shared.recentGameLocations()) ?? []
+            if !Task.isCancelled && auth.username == username { recent = items }
+        }
         .onAppear { if isNew { location.beginNewGame() } }
         .onChange(of: isNew) { _, newGame in
             if newGame { location.beginNewGame() } else { location.cancel() }
@@ -193,5 +242,10 @@ struct SiteGameLocationRow<Field: Hashable>: View {
             if phase == .background { location.cancel() }
         }
         .onDisappear { location.cancel() }
+    }
+
+    private func confirm(_ value: String) {
+        location.confirm(value)
+        onConfirm()
     }
 }
