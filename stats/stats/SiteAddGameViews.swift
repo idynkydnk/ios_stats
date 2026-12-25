@@ -574,6 +574,7 @@ struct SiteAddOtherView: View {
 
     @State private var gameType = ""
     @State private var gameName = ""
+    @State private var didOpenEntry = false
     @State private var scoreType = "team"
     @State private var isTie = false
     @State private var winners: [String] = [""]
@@ -660,7 +661,13 @@ struct SiteAddOtherView: View {
                     .task {
                         // Apply focus once the field has joined the view hierarchy.
                         await Task.yield()
-                        if gameToEdit == nil { focused = .gameName }
+                        guard !Task.isCancelled, gameToEdit == nil else { return }
+                        // A tab switch must not overwrite a draft or undo Clear.
+                        if !didOpenEntry, !oneOnOneOnly, let setup = localGames.games.last?.todayOtherGameSetup {
+                            applySetup(setup)
+                        }
+                        didOpenEntry = true
+                        if oneOnOneOnly || gameName.isEmpty { focused = .gameName }
                     }
                     if focused == .gameName {
                         SiteAddSuggestionList(names: gameNameSuggestions) { name in
@@ -745,7 +752,10 @@ struct SiteAddOtherView: View {
 
                     HStack(spacing: 8) {
                         SiteAddActionButton(title: saving ? "Saving…" : (gameToEdit == nil ? "Save" : "Update"), filled: true, disabled: saving) { Task { await save() } }
-                        SiteAddActionButton(title: "Clear") { clearForm() }
+                        SiteAddActionButton(title: "Clear") {
+                            clearForm()
+                            focused = .gameName
+                        }
                     }
 
                 }
@@ -799,6 +809,13 @@ struct SiteAddOtherView: View {
         }
         .onChange(of: gameName) { _, _ in
             if isVollis { configureVollis() }
+            // Clearing the suggested name should also release its scoring and team sizes.
+            if gameName.isEmpty, !playerGameName.isEmpty, gameToEdit == nil, !oneOnOneOnly,
+               winners.allSatisfy(\.isEmpty), losers.allSatisfy(\.isEmpty),
+               teamWinnerScore == nil, teamLoserScore == nil,
+               winnerIndiv.allSatisfy({ $0 == nil }), loserIndiv.allSatisfy({ $0 == nil }) {
+                applySetup(nil)
+            }
             if gameName.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(playerGameName) != .orderedSame {
                 playerGameName = ""
                 players = oneOnOneOnly ? savedEntryPlayers() : []
@@ -1047,15 +1064,19 @@ struct SiteAddOtherView: View {
         isTie = false
     }
 
-    private func clearForm() {
+    private func applySetup(_ setup: SiteOtherGameSetup?) {
+        gameName = setup?.name ?? ""
+        gameType = setup?.gameType ?? (oneOnOneOnly ? "Volleyball" : "")
+        scoreType = setup?.scoreType ?? "team"
+        resizeSlots(winnerCount: setup?.winnerCount ?? 1, loserCount: setup?.loserCount ?? 1)
+        if let setup, playerGameName != setup.name { selectPlayerGame(setup.name) }
+    }
+
+    private func clearForm(keeping setup: SiteOtherGameSetup? = nil) {
         clearPlayers()
-        gameName = ""
-        gameType = oneOnOneOnly ? "Volleyball" : ""
-        scoreType = "team"
-        resizeSlots(winnerCount: 1, loserCount: 1)
+        applySetup(setup)
         gameLocation.nextGame()
         error = nil
-        focused = .gameName
     }
 
     @ViewBuilder
@@ -1255,7 +1276,7 @@ struct SiteAddOtherView: View {
                 winnerScore: scoreType == "team" ? teamWinnerScore : nil,
                 loserScore: scoreType == "team" ? teamLoserScore : nil,
                 location: cleanLocation, comment: savingVollis ? "" : comment, isTie: isTie && allowsTie,
-                onAddAnother: { focused = .gameName })
+                onAddAnother: { focused = gameName.isEmpty ? .gameName : .winner(0) })
             if let savedGame { gameSaveStatus(savedGame) }
         }
         do {
@@ -1315,7 +1336,7 @@ struct SiteAddOtherView: View {
         savedGame?.status = "Saved on this phone — waiting to sync"
         savedGame?.isSaving = false
         if let savedGame { gameSaveStatus(savedGame) }
-        clearForm()
+        clearForm(keeping: localGames.games.last?.todayOtherGameSetup)
         focused = nil
         await refreshToday()
     }

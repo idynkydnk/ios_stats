@@ -23,8 +23,19 @@ struct SiteMoreView: View {
                 }
 
                 Section {
+                    if auth.isLoggedIn {
+                        NavigationLink { SiteYearInReview.mine } label: {
+                            Label("My 2026 in Review", systemImage: "person.crop.circle")
+                        }
+                    }
                     NavigationLink { SiteYearInReview() } label: {
-                        Label("2026 in Review", systemImage: "sunset.fill")
+                        Label {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("2026 in Review")
+                                Text("Doubles overall and by location")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        } icon: { Image(systemName: "sunset.fill") }
                     }
                     if auth.isLoggedIn {
                         NavigationLink { SitePlayersView() } label: {

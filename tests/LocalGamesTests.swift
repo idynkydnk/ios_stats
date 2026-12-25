@@ -147,6 +147,29 @@ struct LocalGamesTests {
         precondition(gamesPage.includesOwnStats == false)
         let player = try decoder.decode(DoublesPlayerPayload.self, from: Data("{\"includes_own_stats\":false}".utf8))
         precondition(player.includesOwnStats == false)
+        // The next Add form can reuse today's setup before sync and after a restart.
+        let coedFields: [String: Any] = [
+            "game_name": "Coed", "game_type": "Volleyball", "score_type": "team",
+            "game_date": day + " 14:00:00", "winners": ["A", "B"], "losers": ["C", "D"],
+            "winner_score": 21, "loser_score": 16, "comment": "Close game"
+        ]
+        let coed = try ledger.add(owner: "alice", kind: "other", fields: coedFields)
+        let setup = ledger.games.last?.todayOtherGameSetup
+        precondition(setup?.name == "Coed" && setup?.gameType == "Volleyball")
+        precondition(setup?.scoreType == "team" && setup?.winnerCount == 2 && setup?.loserCount == 2)
+        try ledger.acknowledge(coed.id, serverID: 81)
+        let reopened = try SiteLocalGameLedger(url: file)
+        precondition(reopened.games.last?.todayOtherGameSetup?.name == "Coed")
+        var rejected = coed
+        rejected.needsAttention = true
+        precondition(rejected.todayOtherGameSetup == nil)
+        for (key, value) in ["game_date": "2020-01-01", "one_on_one": true] as [String: Any] {
+            var different = coedFields
+            different[key] = value
+            let game = try ledger.add(owner: "alice", kind: "other", fields: different)
+            precondition(game.todayOtherGameSetup == nil)
+        }
+        precondition(first.todayOtherGameSetup == nil)
         // Disk failure leaves the in-memory ledger untouched and fails Save.
         let blocked = dir.appendingPathComponent("not-a-directory")
         try Data().write(to: blocked)

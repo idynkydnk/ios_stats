@@ -73,6 +73,7 @@ struct SiteSharedDestination: View {
             case .flyers: SiteFlyersView()
             case .seasons: SiteSeasonsView()
             case .review2026: SiteYearInReview(url: link.url)
+            case .myReview2026: SiteYearInReview.mine
             case .summary: SiteAISummaryView()
             case .players: SitePlayersView()
             case .tournaments: SiteTournamentsView()

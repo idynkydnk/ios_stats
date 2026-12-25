@@ -103,7 +103,7 @@ struct SiteRootView: View {
     }
     @State private var doublesEdit: DoublesGame?
     @State private var vollisEdit: VollisGame?
-    @State private var addKind: GameSection = .doubles
+    @State private var addKind: GameSection = SiteLocalGameStore.shared.games.last?.todayOtherGameSetup == nil ? .doubles : .other
     @State private var addNavigationID = UUID()
     @State private var savedGame: SiteSavedGameReceipt?
     @State private var backgroundStatuses: [SiteBackgroundNotice] = []

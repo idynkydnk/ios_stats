@@ -99,7 +99,7 @@ nonisolated struct SiteSharedLink: Identifiable, Hashable {
         case browse(SiteSharedStats)
         case recap(String), flyer(String)
         case season(id: String, shared: Bool, group: String?, player: String?)
-        case recaps(Int), flyers, seasons, summary, players, tournaments, review2026
+        case recaps(Int), flyers, seasons, summary, players, tournaments, review2026, myReview2026
     }
 
     let id = UUID()
@@ -127,7 +127,7 @@ nonisolated struct SiteSharedLink: Identifiable, Hashable {
 
     var requiresSignIn: Bool {
         switch destination {
-        case .summary, .players, .tournaments: true
+        case .summary, .players, .tournaments, .myReview2026: true
         default: false
         }
     }
@@ -185,6 +185,10 @@ nonisolated struct SiteSharedLink: Identifiable, Hashable {
         case ("flyers", 1): destination = .flyers
         case ("seasons", 1): destination = .seasons
         case ("2026-in-review", 1): destination = .review2026
+        case ("2026-in-review", 2) where ["gainesville", "california", "the-oasis"].contains(path[1]):
+            destination = .review2026
+        case ("2026-in-review", 2) where path[1] == "mine" && query["view"] == nil:
+            destination = .myReview2026
         case ("ai_summary", 1): destination = .summary
         case ("player_list", 1): destination = .players
         case ("tournaments", 1): destination = .tournaments

@@ -58,6 +58,10 @@ struct SharedLinkTests {
         precondition(link("/player/2025/Kyle?start_date=bad").stats!.selection["start_date"] == "bad")
         let cases: [(String, SiteSharedLink.Destination)] = [
             ("/2026-in-review/?view=signed", .review2026),
+            ("/2026-in-review/gainesville/", .review2026),
+            ("/2026-in-review/california?view=signed", .review2026),
+            ("/2026-in-review/the-oasis/", .review2026),
+            ("/2026-in-review/mine/", .myReview2026),
             ("/recap/abc_-123/?published=1&v=11", .recap("abc_-123")),
             ("/flyer/123-xy", .flyer("123-xy")),
             ("/season/s/z_123/?group=doubles%3Aopen&player=Alex+Jones&preview=3", .season(id: "z_123", shared: true, group: "doubles:open", player: "Alex Jones")),
@@ -69,7 +73,7 @@ struct SharedLinkTests {
         for (path, expected) in cases {
             let item = link(path)
             precondition(item.destination == expected, path)
-            precondition(item.requiresSignIn == [.players, .summary, .tournaments].contains(expected))
+            precondition(item.requiresSignIn == [.players, .summary, .tournaments, .myReview2026].contains(expected))
         }
         let article = link("/recap/abc_-123/?m=picture&t=11#games")
         precondition(article.destination == .recap("abc_-123") && !article.requiresSignIn)
@@ -91,6 +95,8 @@ struct SharedLinkTests {
 
         let blocked = [
             "/2026-in-review/edit/",
+            "/2026-in-review/florida/", "/2026-in-review/gainesville/edit/",
+            "/2026-in-review/mine/alice/", "/2026-in-review/mine/?view=signed",
             "/login", "/logout", "/admin/", "/api/doubles/stats", "/edit/2/",
             "/delete/9/", "/links", "/static/image.png", "/recap/", "/recap/x/og.jpg",
             "/recap/id/instagram.zip", "/flyer/id/download.jpg", "/season/s/x/image.png",

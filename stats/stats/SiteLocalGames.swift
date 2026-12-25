@@ -1,5 +1,14 @@
 import Foundation
 
+/// Only the format carries over. Each new game starts with an empty result.
+nonisolated struct SiteOtherGameSetup {
+    let name: String
+    let gameType: String
+    let scoreType: String
+    let winnerCount: Int
+    let loserCount: Int
+}
+
 /// A game and its upload identity are persisted together before Save succeeds.
 nonisolated struct SiteLocalGame: Codable, Identifiable {
     var id: String
@@ -15,6 +24,19 @@ nonisolated struct SiteLocalGame: Codable, Identifiable {
     var day: String { String((fields["game_date"] as? String ?? "").prefix(10)) }
     var gameName: String { kind == "doubles" ? "Doubles" : kind == "vollis" ? "Vollis" : fields["game_name"] as? String ?? "" }
     var oneOnOne: Bool { kind == "vollis" || fields["one_on_one"] as? Bool == true }
+    var todayOtherGameSetup: SiteOtherGameSetup? {
+        guard kind == "other", !needsAttention else { return nil }
+        let values = fields
+        guard values["one_on_one"] as? Bool != true,
+              let date = values["game_date"] as? String, date.prefix(10) == SiteStatsFilters.day(Date()),
+              let name = values["game_name"] as? String, !name.isEmpty,
+              let type = values["game_type"] as? String,
+              let scoring = values["score_type"] as? String,
+              let winners = values["winners"] as? [String], !winners.isEmpty,
+              let losers = values["losers"] as? [String], !losers.isEmpty else { return nil }
+        return SiteOtherGameSetup(name: name, gameType: type, scoreType: scoring,
+                                  winnerCount: winners.count, loserCount: losers.count)
+    }
     var winners: [String] {
         if kind == "doubles" { return ["winner1", "winner2"].compactMap { fields[$0] as? String } }
         if kind == "vollis" { return [fields["winner"] as? String].compactMap { $0 } }
