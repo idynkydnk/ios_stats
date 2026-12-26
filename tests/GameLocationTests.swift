@@ -33,6 +33,12 @@ struct GameLocationTests {
         precondition(catalog.nearby(latitude: 27.96522, longitude: -82.77330, accuracy: 12)?.label == crest)
         precondition(catalog.nearby(latitude: 27.96501, longitude: -82.77373, accuracy: 12)?.label == crest)
         let tk = "TK, Hermosa Beach, California, USA"
+        let eighth = "8th Street, Hermosa Beach, California, USA"
+        let oldEighth = "8th Street Courts, Hermosa Beach, California, USA"
+        precondition(catalog.matches(eighth, scope: oldEighth))
+        precondition(catalog.matches(oldEighth, scope: eighth))
+        let choices = catalog.venueChoices(for: "Hermosa Beach, CA", recent: [oldEighth, eighth])
+        precondition(choices.first == eighth && !choices.contains(oldEighth))
         let kelly = "Kelly Courts, Hermosa Beach, California, USA"
         let marine = "Marine Ave, Manhattan Beach, California, USA"
         let wecksteins = "Wecksteins’ House, Redondo Beach, California, USA"
@@ -45,6 +51,8 @@ struct GameLocationTests {
             ("—, —, New Jersey, United States", "New Jersey, USA"),
             ("The Oasis", "The Oasis, Dunedin, Florida, USA"),
             ("tk", tk), ("1st Street, Hermosa Beach, CA", tk),
+            ("8th Street", eighth), ("8th Street Courts", eighth), (oldEighth, eighth),
+            ("8th Street Courts, Manhattan Beach, CA", "8th Street Courts, Manhattan Beach, California, USA"),
             ("Kelly Courts — Basketball Courts", kelly), ("Kelly Courts, Hermosa Beach, CA", kelly),
             ("Marine Avenue Courts", marine), ("Marine Ave, Manhattan Beach", marine),
             ("Wecksteins' House", wecksteins), ("Wecksteins House, Redondo Beach, CA", wecksteins),
@@ -66,7 +74,7 @@ struct GameLocationTests {
         for (lat, lon, label) in [
             (33.84122, -118.33932, "South Bay Table Tennis, Torrance, California, USA"),
             (33.85380, -118.39881, tk), (33.85414, -118.39912, tk),
-            (33.85910, -118.40110, "8th Street Courts, Hermosa Beach, California, USA"),
+            (33.85910, -118.40110, eighth),
             (33.86202, -118.39504, kelly),
             (33.86210, -118.40209, "Hermosa Beach Pier Courts, Hermosa Beach, California, USA"),
             (33.88350, -118.41200, "Manhattan Beach Pier Courts, Manhattan Beach, California, USA"),

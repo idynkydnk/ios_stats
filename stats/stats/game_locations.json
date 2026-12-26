@@ -35,8 +35,8 @@
       "bounds": [33.85366, -118.39923, 33.85455, -118.39870]
     },
     {
-      "place": "8th Street Courts", "town": "Hermosa Beach", "state": "California",
-      "aliases": [],
+      "place": "8th Street", "town": "Hermosa Beach", "state": "California",
+      "aliases": ["8th Street Courts"],
       "bounds": [33.85878, -118.40145, 33.85951, -118.4008]
     },
     {
