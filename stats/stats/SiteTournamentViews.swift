@@ -202,7 +202,7 @@ private struct TournamentGameEntry: View {
 
     var body: some View {
         NavigationStack {
-            SiteAddDoublesView(showsHistory: false, tournament: $card, onDone: {})
+            SiteAddDoublesView(tournament: $card, onDone: {})
                 .navigationTitle("Add game")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -235,6 +235,8 @@ private struct TournamentScorecard: View {
     @State private var busy = false
     @State private var error: String?
     @State private var clearing: TournamentCard.Match?
+    @State private var showingSharing = false
+    @State private var stoppingSharing = false
     @State private var replacement: (Int, String)?
     @State private var replay = false
     @State private var addingGame = false
@@ -246,7 +248,7 @@ private struct TournamentScorecard: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if let card {
-                        header(card)
+                        TournamentStageBanner(card: card).id("overview")
                         if !card.openGames.isEmpty {
                             Button { addingGame = true } label: {
                                 Label("Add game", systemImage: "plus.circle.fill").frame(maxWidth: .infinity)
@@ -255,6 +257,7 @@ private struct TournamentScorecard: View {
                             Button("Draft partners") { proxy.scrollTo(Jump.draft, anchor: .top) }
                                 .buttonStyle(.borderedProminent)
                         }
+                        liveSharing(card)
                         HStack {
                             ForEach(Jump.allCases, id: \.self) { tab in
                                 Button(tab.rawValue) {
@@ -270,20 +273,38 @@ private struct TournamentScorecard: View {
                 }.padding().disabled(busy)
             }
             .refreshable { await load() }
+            .toolbar {
+                if let card {
+                    Menu {
+                        if let url = SitePublicLink.absolute(card.shareUrl) {
+                            ShareLink(item: url) { Label("Share live link", systemImage: "link") }
+                        } else {
+                            Button("Share live link", systemImage: "link") {
+                                showingSharing = true
+                                proxy.scrollTo("sharing", anchor: .center)
+                            }
+                        }
+                        ShareLink(item: card.schedule) { Label("Share schedule and scores as text", systemImage: "text.alignleft") }
+                    } label: {
+                        Label("Share tournament", systemImage: "square.and.arrow.up")
+                    }.disabled(busy)
+                }
+            }
             .onChange(of: addingGame) { _, presented in
-                if !presented, let card, card.openGames.isEmpty {
-                    proxy.scrollTo(card.complete ? Jump.stats : Jump.draft, anchor: .top)
+                if !presented, let card {
+                    if card.phase >= 2 { proxy.scrollTo("overview", anchor: .top) }
+                    else if card.ready { proxy.scrollTo(Jump.draft, anchor: .top) }
+                }
+            }
+            .onChange(of: card?.phase) { previous, next in
+                if previous == 1 && next == 2 {
+                    proxy.scrollTo("overview", anchor: .top)
                 }
             }
         }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Scorecard")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if let card {
-                ShareLink(item: card.schedule) { Label("Share schedule and scores", systemImage: "square.and.arrow.up") }
-            }
-        }
         .overlay { if busy && card != nil { ProgressView().padding().background(.regularMaterial, in: Capsule()) } }
         .task(id: id) { await load() }
         .sheet(isPresented: $addingGame) { TournamentGameEntry(card: $card) }
@@ -312,35 +333,85 @@ private struct TournamentScorecard: View {
                             titleVisibility: .visible, presenting: replacement) { pair in
             Button("Change partner", role: .destructive) { pick(pair.0, pair.1) }
         }
+        .confirmationDialog("Stop sharing? The current link will stop working for everyone.",
+                            isPresented: $stoppingSharing, titleVisibility: .visible) {
+            Button("Stop sharing", role: .destructive) { update(["action": "unshare"]) }
+        }
+    }
+
+    private func liveSharing(_ card: TournamentCard) -> some View {
+        DisclosureGroup(isExpanded: $showingSharing) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Anyone with the link can see the location, players, scores and standings without signing in. Comments and buy-ins stay private.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                if let url = SitePublicLink.absolute(card.shareUrl) {
+                    HStack(spacing: 20) {
+                        ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") }
+                        SiteCopyLinkButton(url: url, showsTitle: true, isPublicLink: true)
+                    }
+                    Button("Stop sharing", role: .destructive) { stoppingSharing = true }
+                } else {
+                    Button("Create live link") { update(["action": "share"]) }.buttonStyle(.bordered)
+                }
+            }.padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            Label(card.shareUrl == nil ? "Share live link" : "Live link is on", systemImage: "link")
+                .font(.subheadline.weight(.semibold))
+        }.id("sharing")
     }
 
     @ViewBuilder
     private func scorecard(_ card: TournamentCard) -> some View {
+        if !card.semifinals.isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                if !card.finals.isEmpty {
+                    playoffHeading("Finals")
+                    matches(card, games: card.finals)
+                    placements(card)
+                }
+                playoffHeading("Semis")
+                if card.finals.isEmpty { hint("Winners advance to the Finals. The other two teams play in the Bronze Medal Match.") }
+                matches(card, games: card.semifinals)
+            }.id(Jump.playoffs)
+        }
         if let ids = card.recapIDs {
             NavigationLink {
                 SiteAIRosterView(kind: .recap(gameType: "doubles", gameIds: ids))
             } label: {
                 Label("Create AI recap", systemImage: "sparkles").frame(maxWidth: .infinity)
             }.buttonStyle(.borderedProminent)
-            hint("The recap includes all ten games, the draft and both placement matches.")
+            hint("The recap includes all ten games, the draft, the Finals and the Bronze Medal Match.")
         }
         Text("Pool play · to 21").font(.title2.bold()).id(Jump.pools)
         hint("Enter games in any order. Each result goes into its round and your doubles stats.")
         if !card.complete { poolStandings(card) }
-        matches(card, rounds: 1...3)
+        matches(card, games: card.games.filter { $0.round <= 3 })
         standings(card.ready ? (card.revised ? "Revised pool results" : "Draft order") : "Live pool results",
                   card.order, draft: true).id(Jump.draft)
         draft(card)
-        Text("Semifinals · to 21").font(.title2.bold()).id(Jump.playoffs)
-        if card.ready && !card.openGames.isEmpty {
-            Button("Add playoff game") { addingGame = true }.buttonStyle(.borderedProminent)
+        if card.semifinals.isEmpty {
+            Text("Playoffs").font(.title2.bold()).id(Jump.playoffs)
+            hint("Semis · Team 1 plays Team 4 and Team 2 plays Team 3. Winners advance to the Finals. The other teams play in the Bronze Medal Match.")
         }
-        hint("Team 1 plays Team 4. Team 2 plays Team 3. Partners stay together.")
-        matches(card, rounds: 4...4)
-        Text("Finals · to 21").font(.title2.bold())
-        hint("Winners play for the championship. Losing semifinalists play for third.")
-        matches(card, rounds: 5...5)
         Text("Tournament stats").font(.title2.bold()).id(Jump.stats)
+        if card.complete { poolStandings(card) }
+        standings("Playoffs", card.playoffs)
+        standings("Overall", card.overall)
+        hint("Points show scored–allowed. Overall records include pool play and playoffs.")
+        Button("Play again with this lineup") { replay = true }
+        hint("Start a fresh scorecard and draw. These games and results stay saved.")
+    }
+
+    private func playoffHeading(_ title: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.title2.bold())
+            Spacer()
+            Text("To 21").font(.caption.bold()).textCase(.uppercase).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private func placements(_ card: TournamentCard) -> some View {
         if !card.places.isEmpty {
             SiteContentCard(title: "Final places") {
                 ForEach(card.places) { place in
@@ -353,12 +424,6 @@ private struct TournamentScorecard: View {
                 }
             }
         }
-        if card.complete { poolStandings(card) }
-        standings("Playoffs", card.playoffs)
-        standings("Overall", card.overall)
-        hint("Points show scored–allowed. Overall records include pool play and playoffs.")
-        Button("Play again with this lineup") { replay = true }
-        hint("Start a fresh scorecard and draw. These games and results stay saved.")
     }
 
     private func poolStandings(_ card: TournamentCard) -> some View {
@@ -371,29 +436,9 @@ private struct TournamentScorecard: View {
         Text(text).font(.subheadline).foregroundStyle(.secondary)
     }
 
-    private func header(_ card: TournamentCard) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text("\(card.day) · \(card.stage) · \(card.played)/10").font(.caption.bold()).textCase(.uppercase)
-            Text(card.name).font(.title.bold())
-            if !card.location.isEmpty { Text(card.location).font(.subheadline) }
-            Text("8 players · 2 nets · 5 games each").font(.subheadline)
-            if card.pot > 0 {
-                Text("$\(card.buyIn) buy-in · $\(card.pot) pot · $\(card.prize) per winner").font(.subheadline)
-            }
-            ProgressView(value: Double(card.played), total: 10).tint(.mint).accessibilityLabel("Games played")
-            if !card.champions.isEmpty {
-                Label(card.champions.joined(separator: " & "), systemImage: "trophy.fill")
-                    .font(.headline).foregroundStyle(.yellow)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(.white).padding(18)
-        .background(Color(red: 0.06, green: 0.25, blue: 0.22), in: RoundedRectangle(cornerRadius: 18))
-    }
-
-    private func matches(_ card: TournamentCard, rounds: ClosedRange<Int>) -> some View {
-        ForEach(card.games.filter { rounds.contains($0.round) }) { game in
-            TournamentMatchRow(game: game, save: update, clear: { clearing = game })
+    private func matches(_ card: TournamentCard, games: [TournamentCard.Match]) -> some View {
+        ForEach(games) { game in
+            TournamentMatchRow(card: card, game: game, save: update, clear: { clearing = game })
                 .id([game.key] + game.left + game.right)
         }
     }
@@ -490,6 +535,7 @@ private struct TournamentScorecard: View {
 }
 
 private struct TournamentMatchRow: View {
+    let card: TournamentCard
     let game: TournamentCard.Match
     let save: ([String: Any]) -> Void
     let clear: () -> Void
@@ -499,39 +545,55 @@ private struct TournamentMatchRow: View {
     @State private var comment = ""
 
     var body: some View {
-        SiteContentCard(title: game.heading) {
-            if let a = game.a, let b = game.b, !editing {
-                result(game.left, score: a, won: a > b)
-                result(game.right, score: b, won: b > a)
-                if !game.comment.isEmpty { Text(game.comment).font(.subheadline).foregroundStyle(.secondary) }
-                Button("Edit score") {
-                    left = String(a)
-                    right = String(b)
-                    comment = game.comment
-                    editing = true
-                }.font(.subheadline)
-            } else if editing {
-                score(game.left, value: $left)
-                score(game.right, value: $right)
-                TextField("Comment (optional)", text: $comment, axis: .vertical).textFieldStyle(.roundedBorder)
-                SiteAddActionButton(title: "Save changes", filled: true,
-                                    disabled: left.isEmpty || right.isEmpty) {
-                    save(["action": "score", "key": game.key, "a": left, "b": right, "comment": comment])
+        Group {
+            if game.round >= 4 {
+                VStack(alignment: .leading, spacing: 0) {
+                    TournamentPlayoffFace(card: card, game: game)
+                    if game.gameId != nil {
+                        VStack(alignment: .leading, spacing: 10) { content }.padding(14)
+                    }
                 }
-                HStack {
-                    Button("Cancel") { editing = false }
-                    Spacer()
-                    Button("Clear score", role: .destructive, action: clear)
-                }.font(.subheadline)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
             } else {
-                Text(game.left.joined(separator: " & ")).fontWeight(.semibold)
-                Text("vs").font(.caption).foregroundStyle(.secondary)
-                Text(game.right.joined(separator: " & ")).fontWeight(.semibold)
+                SiteContentCard(title: game.heading) { content }
             }
         }
         .onChange(of: game.a) { reset() }
         .onChange(of: game.b) { reset() }
         .onChange(of: game.comment) { reset() }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let a = game.a, let b = game.b, !editing {
+            if game.round <= 3 {
+                result(game.left, score: a, won: a > b)
+                result(game.right, score: b, won: b > a)
+            }
+            if !game.comment.isEmpty { Text(game.comment).font(.subheadline).foregroundStyle(.secondary) }
+            Button("Edit score") {
+                left = String(a)
+                right = String(b)
+                comment = game.comment
+                editing = true
+            }.font(.subheadline)
+        } else if editing {
+            score(game.left, value: $left)
+            score(game.right, value: $right)
+            TextField("Comment (optional)", text: $comment, axis: .vertical).textFieldStyle(.roundedBorder)
+            SiteAddActionButton(title: "Save changes", filled: true,
+                                disabled: left.isEmpty || right.isEmpty) {
+                save(["action": "score", "key": game.key, "a": left, "b": right, "comment": comment])
+            }
+            HStack {
+                Button("Cancel") { editing = false }
+                Spacer()
+                Button("Clear score", role: .destructive, action: clear)
+            }.font(.subheadline)
+        } else {
+            Text(game.left.joined(separator: " & ")).fontWeight(.semibold)
+            Text("vs").font(.caption).foregroundStyle(.secondary)
+            Text(game.right.joined(separator: " & ")).fontWeight(.semibold)
+        }
     }
 
     private func reset() { editing = false; left = ""; right = ""; comment = "" }

@@ -669,8 +669,8 @@ final class PythonAnywhereClient {
         }
     }
 
-    func todaysDoublesDashboard() async throws -> TodaysDoublesDashboard {
-        let json = try await getJSON("/api/todays_doubles_dashboard")
+    func todaysDoublesDashboard(division: String? = nil) async throws -> TodaysDoublesDashboard {
+        let json = try await getJSON("/api/todays_doubles_dashboard", query: division.map { ["division": $0] } ?? [:])
         let year = json["year"] as? String ?? ""
         var stats: [RankingRow] = []
         if let rows = json["stats"] as? [Any] {
@@ -1085,7 +1085,7 @@ final class PythonAnywhereClient {
         } else {
             if preview != false { query = SiteAuthManager.shared.statsFilters.apiQuery(path: path, method: method, query: query) }
             if method == "GET" && (path.hasPrefix("/api/doubles/") || path == "/api/todays_doubles_dashboard") {
-                query["division"] = UserDefaults.standard.string(forKey: "stats.doublesDivision") ?? "open"
+                query["division"] = query["division"] ?? UserDefaults.standard.string(forKey: "stats.doublesDivision") ?? "open"
             }
         }
         var req = URLRequest(url: url(path, query: query))

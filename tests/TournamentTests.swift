@@ -12,6 +12,15 @@ struct TournamentTests {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let sample = try decoder.decode(Contract.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
+        let contract = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: path))) as! [String: Any]
+        var shared = contract["initial"] as! [String: Any]
+        let liveLink = "https://stats.example/tournament/live/example"
+        shared["share_url"] = liveLink
+        let linked = try decoder.decode(TournamentCard.self, from: JSONSerialization.data(withJSONObject: shared))
+        precondition(linked.shareUrl == liveLink && linked.version == sample.initial.version)
+        shared["share_url"] = NSNull()
+        let privateCard = try decoder.decode(TournamentCard.self, from: JSONSerialization.data(withJSONObject: shared))
+        precondition(privateCard.shareUrl == nil)
         let places = ["8th Street, Hermosa Beach", "Bayhead", "Forest Park"] + (1...40).map { "Club \($0)" }
         let data = try JSONSerialization.data(withJSONObject: ["events": [], "preset": [], "locations": places])
         let loaded = try decoder.decode(TournamentDirectory.self, from: data)
@@ -24,6 +33,12 @@ struct TournamentTests {
         let card = sample.finished
         let start = sample.initial
         let game = start.openGames[0]
+        precondition(start.phase == 0 && sample.draft.phase == 1 && card.phase == 3)
+        precondition(card.finals.map(\.key) == ["title", "third"])
+        precondition(Set(card.semifinals.map(\.key)) == ["semi1", "semi2"])
+        for playoff in card.semifinals + card.finals {
+            precondition(card.teamNumber(playoff.left) != nil && card.teamNumber(playoff.right) != nil)
+        }
         let pool = String(game.title.suffix(1))
         let group = start.entryPlayers(pool: pool, previous: [])
         precondition(Set(group) == Set(game.left + game.right))
@@ -39,7 +54,14 @@ struct TournamentTests {
         precondition(card.overall.allSatisfy { $0.wins + $0.losses == 5 })
         precondition(card.playoffs.allSatisfy { $0.wins + $0.losses == 2 })
         precondition(card.pot == 160 && card.prize == 80)
-        precondition(card.schedule.contains("Championship") && card.schedule.contains("Third place"))
+        precondition(game.heading.contains("Round 1"))
+        precondition(card.semifinals.allSatisfy { $0.heading.hasPrefix("Semis · ") })
+        precondition(card.finals[0].heading.hasPrefix("Finals · "))
+        precondition(card.finals[1].heading.hasPrefix("Bronze Medal Match · "))
+        for schedule in [start.schedule, sample.draft.schedule, card.schedule] {
+            precondition(schedule.contains("Round 3") && !schedule.contains("Round 4") && !schedule.contains("Round 5"))
+            for label in ["Semis", "Finals", "Bronze Medal Match"] { precondition(schedule.contains(label)) }
+        }
         let route = "/api/tournaments/draft/" + card.id
         precondition(SiteStatsRefreshPolicy.affectsStats(method: "POST", path: route))
         precondition(SiteStatsRefreshPolicy.affectsPlayerDetails(method: "POST", path: route))

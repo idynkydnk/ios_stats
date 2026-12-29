@@ -17,7 +17,14 @@ struct TournamentCard: Decodable, Identifiable {
         let gameId, a, b: Int?
         let left, right: [String]
         var id: String { key }
-        var heading: String { "Round \(round) · Net \(net) · \(title)" }
+        var heading: String {
+            switch key {
+            case "semi1", "semi2": return "Semis · \(title) · Net \(net)"
+            case "title": return "Finals · Net \(net)"
+            case "third": return "Bronze Medal Match · Net \(net)"
+            default: return "\(title) · Round \(round) · Net \(net)"
+            }
+        }
     }
     struct Player: Decodable, Identifiable {
         let name: String
@@ -46,6 +53,7 @@ struct TournamentCard: Decodable, Identifiable {
     }
 
     let id, name, location, day, stage, schedule: String
+    let shareUrl: String?
     let played, buyIn, prize, pot, version: Int
     let ready, complete, locked, revised: Bool
     let champions, players: [String]
@@ -58,6 +66,20 @@ struct TournamentCard: Decodable, Identifiable {
     let places: [Place]
 
     var openGames: [Match] { games.filter { $0.gameId == nil } }
+    var semifinals: [Match] { games.filter { $0.round == 4 } }
+    var finals: [Match] {
+        // The championship stays first even when it moves to the second net.
+        ["title", "third"].compactMap { key in games.first { $0.key == key } }
+    }
+    var phase: Int {
+        if !finals.isEmpty { return 3 }
+        if !semifinals.isEmpty { return 2 }
+        return ready ? 1 : 0
+    }
+
+    func teamNumber(_ players: [String]) -> Int? {
+        draft.first { $0.captain == players.first }?.number
+    }
 
     func entryPlayers(pool: String, previous: [String]) -> [String] {
         var seen = Set<String>()

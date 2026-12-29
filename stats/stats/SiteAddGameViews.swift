@@ -32,14 +32,19 @@ struct SiteAddDoublesView: View {
     @Environment(\.gameSaveStatus) private var gameSaveStatus
     @State private var rematch: (String, String, String, String)?
     @State private var today: TodaysDoublesDashboard?
+    @State private var todayRequest = UUID()
     @FocusState private var focused: Field?
     @ObservedObject private var network = NetworkMonitor.shared
     @ObservedObject private var queue = SiteOfflineQueue.shared
     @ObservedObject private var auth = SiteAuthManager.shared
     @ObservedObject private var localGames = SiteLocalGameStore.shared
 
+    private var todayDivision: String {
+        tournament?.wrappedValue?.division ?? UserDefaults.standard.string(forKey: "stats.doublesDivision") ?? "open"
+    }
+
     private var displayedToday: TodaysDoublesDashboard? {
-        let selection = SiteLocalSelection(section: .doubles, year: "All years", division: UserDefaults.standard.string(forKey: "stats.doublesDivision") ?? "open")
+        let selection = SiteLocalSelection(section: .doubles, year: "All years", division: todayDivision)
         let missing = SiteLocalStats.missing(localGames.games, included: today?.syncedLocalGameIds).filter { selection.matches($0, today: true) }
         guard today != nil || !missing.isEmpty else { return nil }
         let savedToday = (today?.games ?? []).filter { siteIsToday($0.date) }
@@ -203,26 +208,32 @@ struct SiteAddDoublesView: View {
     @ViewBuilder
     private func todayBoard(_ dash: TodaysDoublesDashboard) -> some View {
         VStack(spacing: 20) {
-            RankingTable(title: "Today's Standings", rows: dash.stats, showRating: true,
+            RankingTable(title: "Today's Stats", rows: dash.stats, showRating: true,
                          showPlusMinus: true, sortLikeToday: true,
                          year: String(Calendar.current.component(.year, from: Date())), section: .doubles)
                 .padding(.horizontal, -16)
-            SiteExpandableSection(title: "Games", count: dash.games.count, subtitle: "Today") {
-                if dash.games.isEmpty {
-                    Text("No doubles played today yet.").foregroundStyle(.secondary).padding()
-                } else {
-                    ForEach(dash.games) { game in
-                        VStack(alignment: .leading, spacing: 0) {
-                            DoublesGameRow(game: game, year: String(Calendar.current.component(.year, from: Date())), section: .doubles)
-                            SiteAddGameEditButton(game: .doubles(game), disabled: saving) {
-                                await refreshToday()
-                            }
+            if tournament == nil {
+                todayGames(dash)
+            }
+        }
+        .padding(.top, 12)
+    }
+
+    private func todayGames(_ dash: TodaysDoublesDashboard) -> some View {
+        SiteExpandableSection(title: "Games", count: dash.games.count, subtitle: "Today") {
+            if dash.games.isEmpty {
+                Text("No doubles played today yet.").foregroundStyle(.secondary).padding()
+            } else {
+                ForEach(dash.games) { game in
+                    VStack(alignment: .leading, spacing: 0) {
+                        DoublesGameRow(game: game, year: String(Calendar.current.component(.year, from: Date())), section: .doubles)
+                        SiteAddGameEditButton(game: .doubles(game), disabled: saving) {
+                            await refreshToday()
                         }
                     }
                 }
             }
         }
-        .padding(.top, 12)
     }
 
     private func suggestions(for query: String, field: Field) -> [String] {
@@ -257,11 +268,17 @@ struct SiteAddDoublesView: View {
     private func refreshToday() async {
         guard showsHistory else { return }
         let cache = SiteBrowseCache.shared
-        let key = auth.browseCacheScope + "-doubles-add-today-" + SiteStatsFilters.day(Date())
+        let request = UUID()
+        todayRequest = request
+        let scope = auth.browseCacheScope
+        let division = todayDivision
+        let key = scope + "-doubles-add-today-" + division + "-" + SiteStatsFilters.day(Date())
         let generation = cache.generation
-        if today == nil { today = await cache.loadAsync(TodaysDoublesDashboard.self, key: key)?.value }
-        guard network.isConnected else { return }
-        if let result = try? await PythonAnywhereClient.shared.todaysDoublesDashboard() {
+        if today == nil, let cached = await cache.loadAsync(TodaysDoublesDashboard.self, key: key)?.value,
+           request == todayRequest, scope == auth.browseCacheScope { today = cached }
+        guard network.isConnected, request == todayRequest, scope == auth.browseCacheScope else { return }
+        if let result = try? await PythonAnywhereClient.shared.todaysDoublesDashboard(division: division),
+           request == todayRequest, scope == auth.browseCacheScope {
             today = result
             await cache.saveAsync(result, key: key, generation: generation)
         }
@@ -385,7 +402,10 @@ struct SiteAddDoublesView: View {
         clearForm(focusFirst: false)
         bannerIsError = false
         successTick += 1
-        if tournament != nil { return }
+        if tournament != nil {
+            await refreshToday()
+            return
+        }
         if gameToEdit != nil { onDone() }
         // Refresh failures must not undo the confirmed save or block the next entry.
         players = (try? await PythonAnywhereClient.shared.doublesPlayers()) ?? players
