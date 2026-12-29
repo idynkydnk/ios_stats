@@ -168,7 +168,9 @@ struct SiteGameLocationRow<Field: Hashable>: View {
     let isNew: Bool
     let field: Field
     let focus: FocusState<Field?>.Binding
+    var suggestions: [String] = []
     let onConfirm: () -> Void
+    @State private var query = ""
     @ObservedObject private var auth = SiteAuthManager.shared
     @State private var recent: [String] = []
     @Environment(\.scenePhase) private var scene
@@ -176,10 +178,27 @@ struct SiteGameLocationRow<Field: Hashable>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             SiteAddTextRow(label: "Place, town, state, country",
-                           text: Binding(get: { location.text }, set: location.enter),
+                           text: Binding(get: { location.text }, set: { value in
+                               location.enter(value)
+                               query = value
+                           }),
                            field: field, focus: focus, submit: .done, onSubmit: { focus.wrappedValue = nil },
-                           wraps: true)
+                           onFocus: { query = "" }, wraps: true)
                 .accessibilityLabel("Game location, optional")
+            if focus.wrappedValue == field && !suggestions.isEmpty {
+                let matches = siteMatchingSuggestions(suggestions, query: query)
+                if !matches.isEmpty {
+                    ScrollView {
+                        SiteAddSuggestionList(names: matches) { label in
+                            location.confirm(label)
+                            focus.wrappedValue = nil
+                        }
+                    }
+                    .scrollDismissesKeyboard(.never)
+                    .frame(height: min(235, CGFloat(matches.count) * 62))
+                    .id(query)
+                }
+            }
             HStack {
                 if location.finding {
                     ProgressView().controlSize(.small)

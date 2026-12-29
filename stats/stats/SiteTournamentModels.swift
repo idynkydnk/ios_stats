@@ -7,6 +7,7 @@ struct TournamentDirectory: Decodable {
     }
     let events: [Entry]
     let preset: [String]
+    let locations: [String]?
 }
 
 struct TournamentCard: Decodable, Identifiable {
@@ -52,8 +53,31 @@ struct TournamentCard: Decodable, Identifiable {
     let pools: [Pool]
     let draft: [Pick]
     let games: [Match]
+    let addedGameId: Int?
     let order, playoffs, overall: [Player]
     let places: [Place]
+
+    var openGames: [Match] { games.filter { $0.gameId == nil } }
+
+    func entryPlayers(pool: String, previous: [String]) -> [String] {
+        var seen = Set<String>()
+        var choices: [String] = []
+        for game in openGames where pool.isEmpty || game.title == "Pool " + pool {
+            for (winners, losers) in [(game.left, game.right), (game.right, game.left)] {
+                let fits = previous.enumerated().allSatisfy { index, name in
+                    let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return typed.isEmpty || (index < 2 ? winners : losers).contains {
+                        $0.caseInsensitiveCompare(typed) == .orderedSame
+                    }
+                }
+                guard fits else { continue }
+                for name in previous.count < 2 ? winners : losers where seen.insert(name).inserted {
+                    choices.append(name)
+                }
+            }
+        }
+        return choices
+    }
 
     var recapIDs: [String]? {
         let ids = games.compactMap(\.gameId)

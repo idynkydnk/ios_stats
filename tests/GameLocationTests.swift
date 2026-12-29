@@ -6,7 +6,7 @@ struct GameLocationTests {
         let catalog = try JSONDecoder().decode(SiteGameLocationLabel.self,
             from: Data(contentsOf: URL(fileURLWithPath: "stats/stats/game_locations.json")))
         let park = "Forest Park, Gainesville, Florida, USA"
-        let uvs = "University Village South Sand Volleyball Courts, Gainesville, Florida, USA"
+        let uvs = "University Village South, Gainesville, Florida, USA"
         let town = "Gainesville, Florida, USA"
         precondition(catalog.needsVenue(town))
         precondition(catalog.needsVenue(""))
@@ -14,6 +14,7 @@ struct GameLocationTests {
         precondition(!catalog.needsVenue(uvs))
         precondition(!catalog.needsVenue("UVS"))
         precondition(catalog.normalized("UVS Sand Volleyball Courts") == uvs)
+        precondition(catalog.normalized("University Village South Sand Volleyball Courts") == uvs)
         precondition(catalog.nearby(latitude: 29.63794, longitude: -82.36998, accuracy: 10)?.label == uvs)
         precondition(catalog.nearby(latitude: 29.63794, longitude: -82.36998, accuracy: 100) == nil)
         precondition(catalog.venueChoices(for: "", recent: []) == [])
@@ -53,7 +54,7 @@ struct GameLocationTests {
             ("tk", tk), ("1st Street, Hermosa Beach, CA", tk),
             ("8th Street", eighth), ("8th Street Courts", eighth), (oldEighth, eighth),
             ("8th Street Courts, Manhattan Beach, CA", "8th Street Courts, Manhattan Beach, California, USA"),
-            ("Kelly Courts — Basketball Courts", kelly), ("Kelly Courts, Hermosa Beach, CA", kelly),
+            ("Kelly", kelly), ("Kelly Courts — Basketball Courts", kelly), ("Kelly Courts, Hermosa Beach, CA", kelly),
             ("Marine Avenue Courts", marine), ("Marine Ave, Manhattan Beach", marine),
             ("Wecksteins' House", wecksteins), ("Wecksteins House, Redondo Beach, CA", wecksteins),
             ("Redondo Beach, CA", "Redondo Beach, California, USA"),
@@ -76,8 +77,8 @@ struct GameLocationTests {
             (33.85380, -118.39881, tk), (33.85414, -118.39912, tk),
             (33.85910, -118.40110, eighth),
             (33.86202, -118.39504, kelly),
-            (33.86210, -118.40209, "Hermosa Beach Pier Courts, Hermosa Beach, California, USA"),
-            (33.88350, -118.41200, "Manhattan Beach Pier Courts, Manhattan Beach, California, USA"),
+            (33.86210, -118.40209, "Hermosa Beach Pier, Hermosa Beach, California, USA"),
+            (33.88350, -118.41200, "Manhattan Beach Pier, Manhattan Beach, California, USA"),
             (33.89162, -118.41645, marine), (33.89302, -118.41695, marine)
         ] {
             precondition(catalog.nearby(latitude: lat, longitude: lon, accuracy: 12)?.label == label)

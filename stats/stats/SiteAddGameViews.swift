@@ -5,6 +5,8 @@ struct SiteAddDoublesView: View {
     var gameToEdit: DoublesGame?
     var header: AnyView? = nil
     var showsHistory = true
+    var tournament: Binding<TournamentCard?>? = nil
+    @State private var pool = ""
     var onSavingChanged: (Bool) -> Void = { _ in }
     var onDone: () -> Void
 
@@ -45,12 +47,29 @@ struct SiteAddDoublesView: View {
         return TodaysDoublesDashboard(year: today?.year ?? "", stats: SiteLocalStats.rows(savedStats, adding: missing), games: missing.reversed().compactMap { $0.doublesGame } + savedToday)
     }
 
-    private let winnerChips = [21, 15, 22, 23, 16]
+    private var winnerChips: [Int] { tournament == nil ? [21, 15, 22, 23, 16] : [21, 22, 23, 24, 25] }
+    private var formHeader: AnyView? {
+        guard let card = tournament?.wrappedValue else { return header }
+        return AnyView(VStack(alignment: .leading, spacing: 8) {
+            tournamentHeader(card)
+        }.padding(.horizontal).padding(.top).id(SiteAddFormScrollAnchor.gameTabs))
+    }
+
+    private var winningChoices: [Int] {
+        let scores = siteWinnerScores(value: winnerScore, defaults: winnerChips)
+        return tournament == nil ? scores : scores.filter { $0 >= 21 }
+    }
+
+    private var losingChoices: [Int] {
+        let scores = siteLoserScores(winner: winnerScore)
+        guard tournament != nil, let winnerScore, winnerScore >= 21 else { return scores }
+        return scores + [winnerScore - 1]
+    }
 
     var body: some View {
-        SiteAddFormScrollView(focused: focused, firstField: .w1, header: header) {
+        SiteAddFormScrollView(focused: focused, firstField: .w1, header: formHeader) {
             VStack(alignment: .leading, spacing: 14) {
-                SiteContentCard(title: "Doubles game") {
+                SiteContentCard(title: tournament?.wrappedValue?.name ?? "Doubles game") {
                     if let error {
                         SiteAddBanner(text: error, isError: true)
                     }
@@ -62,7 +81,7 @@ struct SiteAddDoublesView: View {
 
                     SiteAddScoreRow(label: "Winners' score", value: $winnerScore, field: .wScore, focus: $focused, submit: .next, onSubmit: { advance(to: .lScore) }, onFocus: {})
                     if focused == .wScore {
-                        SiteAddScoreChips(scores: siteWinnerScores(value: winnerScore, defaults: winnerChips), selected: winnerScore) { s in
+                        SiteAddScoreChips(scores: winningChoices, selected: winnerScore) { s in
                             winnerScore = s
                             if gameToEdit == nil { advance(to: .lScore) }
                         }
@@ -70,23 +89,27 @@ struct SiteAddDoublesView: View {
 
                     SiteAddScoreRow(label: "Losers' score", value: $loserScore, field: .lScore, focus: $focused, submit: .done, onSubmit: { focused = nil }, onFocus: {})
                     if focused == .lScore {
-                        SiteAddScoreChips(scores: siteLoserScores(winner: winnerScore), selected: loserScore) { s in
+                        SiteAddScoreChips(scores: losingChoices, selected: loserScore) { s in
                             loserScore = s
                             focused = nil
                         }
                     }
 
                     SiteAddCommentRow(text: $comments, field: .comment, focus: $focused)
-                    SiteGameLocationRow(location: gameLocation, isNew: gameToEdit == nil, field: Field.location, focus: $focused) {
-                        Task { await save() }
+                    if tournament == nil {
+                        SiteGameLocationRow(location: gameLocation, isNew: gameToEdit == nil, field: Field.location, focus: $focused) {
+                            Task { await save() }
+                        }
                     }
 
                     HStack(spacing: 8) {
                         SiteAddActionButton(title: saving ? "Saving…" : (gameToEdit == nil ? "Save" : "Update"), filled: true, disabled: saving) {
                             Task { await save() }
                         }
-                        SiteAddActionButton(title: "Rematch", disabled: rematch == nil && today?.games.first == nil) {
-                            applyRematch()
+                        if tournament == nil {
+                            SiteAddActionButton(title: "Rematch", disabled: rematch == nil && today?.games.first == nil) {
+                                applyRematch()
+                            }
                         }
                     }
                     HStack(spacing: 8) {
@@ -119,6 +142,7 @@ struct SiteAddDoublesView: View {
         }
         .task { await bootstrap() }
         .task(id: "\(auth.playerSuggestionsScope)-\(playerSuggestionsRevision)") {
+            guard tournament == nil else { return }
             let client = PythonAnywhereClient.shared
             let key = client.doublesPlayersCacheKey
             players = client.cachedDoublesPlayers
@@ -133,6 +157,32 @@ struct SiteAddDoublesView: View {
         .onAppear {
             if gameToEdit == nil {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { focused = .w1 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func tournamentHeader(_ card: TournamentCard) -> some View {
+        Text(["\(card.stage) · \(card.played)/10", card.day, card.location]
+            .filter { !$0.isEmpty }.joined(separator: " · "))
+            .font(.subheadline).foregroundStyle(.secondary)
+        if !card.ready {
+            Picker("Pool", selection: $pool) {
+                Text("Auto").tag("")
+                ForEach(["A", "B"], id: \.self) { letter in
+                    if card.openGames.contains(where: { $0.title == "Pool " + letter }) {
+                        Text("Pool " + letter).tag(letter)
+                    }
+                }
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: pool) { _, selected in
+                guard !selected.isEmpty else { return }
+                let available = card.entryPlayers(pool: selected, previous: [])
+                if [winner1, winner2, loser1, loser2].contains(where: { !$0.isEmpty && !available.contains($0) }) {
+                    winner1 = ""; winner2 = ""; loser1 = ""; loser2 = ""
+                    focused = .w1
+                }
             }
         }
     }
@@ -185,6 +235,10 @@ struct SiteAddDoublesView: View {
             default: return []
             }
         }()
+        if let card = tournament?.wrappedValue, let index = [Field.w1, .w2, .l1, .l2].firstIndex(of: field) {
+            let previous = Array([winner1, winner2, loser1, loser2].prefix(index))
+            return siteFilterPlayers(card.entryPlayers(pool: pool, previous: previous), query: query, excluding: others)
+        }
         return siteFilterPlayers(players, query: query, excluding: others)
     }
 
@@ -258,7 +312,7 @@ struct SiteAddDoublesView: View {
             error = "Four unique player names required."
             return
         }
-        if gameToEdit == nil && gameLocation.reviewBeforeSave() {
+        if tournament == nil && gameToEdit == nil && gameLocation.reviewBeforeSave() {
             focused = nil
             return
         }
@@ -267,7 +321,7 @@ struct SiteAddDoublesView: View {
         banner = nil
         error = nil
         gameLocation.cancel()
-        let cleanLocation = SiteGameLocationLabel.shared.normalized(gameLocation.text)
+        let cleanLocation = tournament?.wrappedValue?.location ?? SiteGameLocationLabel.shared.normalized(gameLocation.text)
         var fields: [String: Any] = [
             "winner1": names[0], "winner2": names[1],
             "loser1": names[2], "loser2": names[3],
@@ -288,7 +342,20 @@ struct SiteAddDoublesView: View {
         }
         if let savedGame { gameSaveStatus(savedGame) }
         do {
-            if !network.isConnected, let g = gameToEdit {
+            if let tournament {
+                guard let card = tournament.wrappedValue else { throw URLError(.cancelled) }
+                let token = auth.token
+                fields["action"] = "add"
+                fields["pool"] = pool
+                let result = try await PythonAnywhereClient.shared.updateTournament(card, fields: fields)
+                guard auth.token == token else { throw URLError(.cancelled) }
+                if let id = result.addedGameId, let game = result.games.first(where: { $0.gameId == id }) {
+                    savedGame?.title = game.heading
+                }
+                if !result.openGames.contains(where: { $0.title == "Pool " + pool }) { pool = "" }
+                tournament.wrappedValue = result
+                banner = "\(result.stage) · \(result.played)/10"
+            } else if !network.isConnected, let g = gameToEdit {
                 queue.enqueue(method: "PUT", path: "/api/doubles/games/\(g.id)", body: fields)
                 banner = "Saved offline — will sync"
             } else if let g = gameToEdit {
@@ -318,6 +385,7 @@ struct SiteAddDoublesView: View {
         clearForm(focusFirst: false)
         bannerIsError = false
         successTick += 1
+        if tournament != nil { return }
         if gameToEdit != nil { onDone() }
         // Refresh failures must not undo the confirmed save or block the next entry.
         players = (try? await PythonAnywhereClient.shared.doublesPlayers()) ?? players
@@ -1369,6 +1437,7 @@ struct SiteSavedGamePopup: View {
     @AccessibilityFocusState private var headingFocused: Bool
     @State private var contentHeight: CGFloat = 0
     let game: SiteSavedGameReceipt
+    var canAddAnother = true
     var onDismiss: () -> Void
     var onAddAnother: () -> Void
 
@@ -1406,7 +1475,7 @@ struct SiteSavedGamePopup: View {
                                 .foregroundStyle(game.isError ? Color.red : Color.secondary)
                         }
                         VStack(spacing: 8) {
-                            if !game.isError {
+                            if !game.isError && canAddAnother {
                                 SiteAddActionButton(title: "Add another game", filled: true,
                                                     disabled: game.isSaving, action: onAddAnother)
                             }

@@ -10,6 +10,7 @@ struct SiteTournamentsView: View {
 
 private struct TournamentHome: View {
     @State private var directory: TournamentDirectory?
+    @State private var locations: [String] = []
     @State private var error: String?
     @State private var creating = false
     @State private var createdID: String?
@@ -30,7 +31,7 @@ private struct TournamentHome: View {
             if let directory, !directory.events.isEmpty {
                 SiteListSection("Your scorecards") {
                     ForEach(directory.events) { entry in
-                        NavigationLink { TournamentScorecard(id: entry.id) } label: {
+                        NavigationLink { TournamentScorecard(id: entry.id, locations: locations) } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(entry.name).font(.headline)
                                 Text([entry.day, entry.location].filter { !$0.isEmpty }.joined(separator: " · "))
@@ -51,18 +52,30 @@ private struct TournamentHome: View {
         .refreshable { await load() }
         .sheet(isPresented: $creating) {
             NavigationStack {
-                TournamentSetup(preset: directory?.preset ?? []) { id in
+                TournamentSetup(preset: directory?.preset ?? [], locations: locations) { id in
                     creating = false
                     createdID = id
                 }
             }
         }
-        .navigationDestination(item: $createdID) { id in TournamentScorecard(id: id) }
+        .navigationDestination(item: $createdID) { id in TournamentScorecard(id: id, locations: locations) }
     }
 
     private func load() async {
         do {
             let result = try await PythonAnywhereClient.shared.tournamentDirectory()
+            if let labels = result.locations {
+                locations = labels
+            } else {
+                // Older servers supply game locations separately.
+                let saved = try? await PythonAnywhereClient.shared.years()
+                let catalog = SiteGameLocationLabel.shared
+                let places = catalog.venues.map(\.label) + (saved?.locations ?? []) + result.events.map(\.location)
+                var seen = Set<String>()
+                locations = places.map { catalog.normalized($0) }
+                    .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+                    .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+            }
             if !Task.isCancelled { directory = result; error = nil }
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
@@ -81,9 +94,11 @@ private struct TournamentSetup: View {
     @FocusState private var focus: Int?
     @State private var saving = false
     @State private var error: String?
+    let locations: [String]
     let onCreate: (String) -> Void
 
-    init(preset: [String], repeating previous: TournamentCard? = nil, onCreate: @escaping (String) -> Void) {
+    init(preset: [String], locations: [String], repeating previous: TournamentCard? = nil, onCreate: @escaping (String) -> Void) {
+        self.locations = locations
         _players = State(initialValue: preset.count == 8 ? preset : Array(repeating: "", count: 8))
         if let previous {
             _name = State(initialValue: previous.name)
@@ -104,7 +119,9 @@ private struct TournamentSetup: View {
                         Text("Men’s Doubles").tag("open")
                         Text("Women’s Doubles").tag("women")
                     }.pickerStyle(.segmented)
-                    SiteGameLocationRow(location: location, isNew: true, field: -1, focus: $focus) {
+                    Text("Location").frame(maxWidth: .infinity, alignment: .leading)
+                    SiteGameLocationRow(location: location, isNew: true, field: -1, focus: $focus,
+                                        suggestions: locations) {
                         Task { await save() }
                     }
                     LabeledContent("Buy-in per player ($)") {
@@ -178,8 +195,41 @@ private struct TournamentSetup: View {
     }
 }
 
+private struct TournamentGameEntry: View {
+    @Binding var card: TournamentCard?
+    @Environment(\.dismiss) private var dismiss
+    @State private var receipt: SiteSavedGameReceipt?
+
+    var body: some View {
+        NavigationStack {
+            SiteAddDoublesView(showsHistory: false, tournament: $card, onDone: {})
+                .navigationTitle("Add game")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Scorecard") { dismiss() }
+                    }
+                }
+        }
+        .environment(\.gameSaveStatus) { receipt = $0 }
+        .interactiveDismissDisabled(receipt?.isSaving == true)
+        .overlay {
+            if let receipt {
+                SiteSavedGamePopup(game: receipt, canAddAnother: card?.openGames.isEmpty == false, onDismiss: {
+                    self.receipt = nil
+                    if !receipt.isError { dismiss() }
+                }, onAddAnother: {
+                    self.receipt = nil
+                    receipt.onAddAnother()
+                })
+            }
+        }
+    }
+}
+
 private struct TournamentScorecard: View {
     let id: String
+    let locations: [String]
     @ObservedObject private var auth = SiteAuthManager.shared
     @State private var card: TournamentCard?
     @State private var busy = false
@@ -187,6 +237,7 @@ private struct TournamentScorecard: View {
     @State private var clearing: TournamentCard.Match?
     @State private var replacement: (Int, String)?
     @State private var replay = false
+    @State private var addingGame = false
     @State private var replayID: String?
     private enum Jump: String, CaseIterable { case pools = "Pools", draft = "Draft", playoffs = "Playoffs", stats = "Stats" }
 
@@ -196,6 +247,14 @@ private struct TournamentScorecard: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if let card {
                         header(card)
+                        if !card.openGames.isEmpty {
+                            Button { addingGame = true } label: {
+                                Label("Add game", systemImage: "plus.circle.fill").frame(maxWidth: .infinity)
+                            }.buttonStyle(.borderedProminent)
+                        } else if !card.complete {
+                            Button("Draft partners") { proxy.scrollTo(Jump.draft, anchor: .top) }
+                                .buttonStyle(.borderedProminent)
+                        }
                         HStack {
                             ForEach(Jump.allCases, id: \.self) { tab in
                                 Button(tab.rawValue) {
@@ -211,6 +270,11 @@ private struct TournamentScorecard: View {
                 }.padding().disabled(busy)
             }
             .refreshable { await load() }
+            .onChange(of: addingGame) { _, presented in
+                if !presented, let card, card.openGames.isEmpty {
+                    proxy.scrollTo(card.complete ? Jump.stats : Jump.draft, anchor: .top)
+                }
+            }
         }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Scorecard")
@@ -222,17 +286,18 @@ private struct TournamentScorecard: View {
         }
         .overlay { if busy && card != nil { ProgressView().padding().background(.regularMaterial, in: Capsule()) } }
         .task(id: id) { await load() }
+        .sheet(isPresented: $addingGame) { TournamentGameEntry(card: $card) }
         .sheet(isPresented: $replay) {
             if let card {
                 NavigationStack {
-                    TournamentSetup(preset: card.players, repeating: card) { newID in
+                    TournamentSetup(preset: card.players, locations: locations, repeating: card) { newID in
                         replay = false
                         replayID = newID
                     }
                 }
             }
         }
-        .navigationDestination(item: $replayID) { newID in TournamentScorecard(id: newID) }
+        .navigationDestination(item: $replayID) { newID in TournamentScorecard(id: newID, locations: locations) }
         .alert("Couldn’t update scorecard", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("Refresh") { Task { await load() } }
             Button("OK", role: .cancel) {}
@@ -260,13 +325,16 @@ private struct TournamentScorecard: View {
             hint("The recap includes all ten games, the draft and both placement matches.")
         }
         Text("Pool play · to 21").font(.title2.bold()).id(Jump.pools)
-        hint("Rotate partners each round. Saving a score adds one game to doubles stats.")
+        hint("Enter games in any order. Each result goes into its round and your doubles stats.")
         if !card.complete { poolStandings(card) }
         matches(card, rounds: 1...3)
         standings(card.ready ? (card.revised ? "Revised pool results" : "Draft order") : "Live pool results",
                   card.order, draft: true).id(Jump.draft)
         draft(card)
         Text("Semifinals · to 21").font(.title2.bold()).id(Jump.playoffs)
+        if card.ready && !card.openGames.isEmpty {
+            Button("Add playoff game") { addingGame = true }.buttonStyle(.borderedProminent)
+        }
         hint("Team 1 plays Team 4. Team 2 plays Team 3. Partners stay together.")
         matches(card, rounds: 4...4)
         Text("Finals · to 21").font(.title2.bold())
@@ -442,21 +510,23 @@ private struct TournamentMatchRow: View {
                     comment = game.comment
                     editing = true
                 }.font(.subheadline)
-            } else {
+            } else if editing {
                 score(game.left, value: $left)
                 score(game.right, value: $right)
                 TextField("Comment (optional)", text: $comment, axis: .vertical).textFieldStyle(.roundedBorder)
-                SiteAddActionButton(title: editing ? "Save changes" : "Save score", filled: true,
+                SiteAddActionButton(title: "Save changes", filled: true,
                                     disabled: left.isEmpty || right.isEmpty) {
                     save(["action": "score", "key": game.key, "a": left, "b": right, "comment": comment])
                 }
-                if editing {
-                    HStack {
-                        Button("Cancel") { editing = false }
-                        Spacer()
-                        Button("Clear score", role: .destructive, action: clear)
-                    }.font(.subheadline)
-                }
+                HStack {
+                    Button("Cancel") { editing = false }
+                    Spacer()
+                    Button("Clear score", role: .destructive, action: clear)
+                }.font(.subheadline)
+            } else {
+                Text(game.left.joined(separator: " & ")).fontWeight(.semibold)
+                Text("vs").font(.caption).foregroundStyle(.secondary)
+                Text(game.right.joined(separator: " & ")).fontWeight(.semibold)
             }
         }
         .onChange(of: game.a) { reset() }

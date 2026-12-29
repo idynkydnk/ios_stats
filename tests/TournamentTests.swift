@@ -12,7 +12,24 @@ struct TournamentTests {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let sample = try decoder.decode(Contract.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
+        let places = ["8th Street, Hermosa Beach", "Bayhead", "Forest Park"] + (1...40).map { "Club \($0)" }
+        let data = try JSONSerialization.data(withJSONObject: ["events": [], "preset": [], "locations": places])
+        let loaded = try decoder.decode(TournamentDirectory.self, from: data)
+        precondition(loaded.locations == places)
+        precondition(siteMatchingSuggestions(places, query: "") == places)
+        for query in ["B", " b "] {
+            let matches = siteMatchingSuggestions(places, query: query)
+            precondition(matches == ["Bayhead", "8th Street, Hermosa Beach"] + Array(places.dropFirst(3)))
+        }
         let card = sample.finished
+        let start = sample.initial
+        let game = start.openGames[0]
+        let pool = String(game.title.suffix(1))
+        let group = start.entryPlayers(pool: pool, previous: [])
+        precondition(Set(group) == Set(game.left + game.right))
+        precondition(start.entryPlayers(pool: "", previous: []).count == 8)
+        precondition(Set(start.entryPlayers(pool: pool, previous: game.right.reversed())) == Set(game.left))
+        precondition(sample.draft.openGames.isEmpty && card.openGames.isEmpty)
         precondition(sample.directory.events.first?.id == card.id)
         precondition(sample.initial.games.count == 6 && sample.initial.recapIDs == nil)
         precondition(sample.initial.games.allSatisfy { $0.a == nil && $0.b == nil })
