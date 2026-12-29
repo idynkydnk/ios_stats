@@ -8,6 +8,9 @@ nonisolated enum SiteStatsRefreshPolicy {
            ["doubles", "vollis", "other"].contains(String(parts[1])), parts[2] == "games" {
             return parts.count == 3 || (parts.count == 4 && Int(parts[3]) != nil)
         }
+        if method == "POST", parts.count == 4, parts.prefix(3) == ["api", "tournaments", "draft"] {
+            return true
+        }
         // These actions can change recorded results or the names in standings.
         return path == "/api/rename_player" || path == "/api/admin/clear_cache"
             || (parts.count == 4 && parts.prefix(3) == ["api", "admin", "undo"] && Int(parts[3]) != nil)

@@ -42,6 +42,11 @@ struct SiteMoreView: View {
                             Label("Players", systemImage: "person.2.fill")
                         }
                     }
+                    if auth.isLoggedIn {
+                        NavigationLink { SiteTournamentsView() } label: {
+                            Label("Tournaments", systemImage: "sportscourt")
+                        }
+                    }
                     NavigationLink { SiteSeasonsView() } label: {
                         Label("Seasons", systemImage: "trophy")
                     }
@@ -849,7 +854,7 @@ struct SiteEditPlayerView: View {
     }
 }
 
-struct SiteTournamentsView: View {
+struct TournamentFinishLog: View {
     @State private var items: [Tournament] = []
     @State private var name = ""
     @State private var place = ""
@@ -881,7 +886,7 @@ struct SiteTournamentsView: View {
                 }
             }
         }
-        .navigationTitle("Tournaments")
+        .navigationTitle("Past finishes")
         .task { await load() }
         .refreshable { await load() }
     }

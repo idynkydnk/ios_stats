@@ -751,6 +751,24 @@ final class PythonAnywhereClient {
         return nil
     }
 
+    func tournamentDirectory() async throws -> TournamentDirectory {
+        try await get("/api/tournaments/draft")
+    }
+
+    func createTournament(_ fields: [String: Any]) async throws -> TournamentCard {
+        try await postJSON("/api/tournaments/draft", json: fields)
+    }
+
+    func tournamentCard(id: String) async throws -> TournamentCard {
+        try await get("/api/tournaments/draft/\(id)")
+    }
+
+    func updateTournament(_ card: TournamentCard, fields: [String: Any]) async throws -> TournamentCard {
+        var body = fields
+        body["version"] = card.version
+        return try await postJSON("/api/tournaments/draft/\(card.id)", json: body)
+    }
+
     func tournaments() async throws -> [Tournament] {
         struct Wrap: Codable { var tournaments: [Tournament] }
         let w: Wrap = try await get("/api/tournaments")
@@ -1262,7 +1280,7 @@ final class PythonAnywhereClient {
         let method = request.httpMethod ?? "GET"
         let path = request.url?.path ?? ""
         let section = path.split(separator: "/").dropFirst().first.map(String.init)
-        let sport = section == "doubles" ? section : nil // 1v1 combines Vollis and other volleyball games.
+        let sport = (section == "doubles" || section == "tournaments") ? "doubles" : nil // 1v1 combines Vollis and other volleyball games.
         await Task.detached(priority: .userInitiated) {
             if SiteStatsRefreshPolicy.affectsPlayerSuggestions(method: method, path: path) {
                 let parts = path.split(separator: "/")
