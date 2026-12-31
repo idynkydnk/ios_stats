@@ -693,6 +693,7 @@ final class PythonAnywhereClient {
                 guard let g = row as? [String: Any] else { continue }
                 games.append(DoublesGame(
                     id: Self.jsonInt(g["id"]) ?? 0,
+                    canEdit: g["can_edit"] as? Bool,
                     gameDate: g["when"] as? String ?? g["game_date"] as? String,
                     winner1: g["winner1"] as? String,
                     winner2: g["winner2"] as? String,

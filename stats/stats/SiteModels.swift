@@ -157,6 +157,7 @@ struct DoublesStatsPayload: Codable {
 
 struct DoublesGame: Codable, Identifiable, Hashable {
     var id: Int
+    var canEdit: Bool? = nil
     var gameName: String? = nil
     var gameDate: String?
     var winner1: String?
@@ -330,6 +331,8 @@ struct VollisGame: Codable, Identifiable, Hashable {
     var enteredTimezone: String?
     var location: String?
 
+    // A pending save and a synced custom 1v1 game can both have the same negative ID.
+    var listID: String { "\(source ?? "local"):\(id)" }
     var date: Date { DoublesGame.parseDate(gameDate) ?? Date.distantPast }
 }
 
@@ -378,6 +381,7 @@ struct OtherGamePlayer: Codable, Hashable {
 struct OtherGame: Codable, Identifiable, Hashable {
     var gameId: Int?
     var jsonId: Int?
+    var canEdit: Bool?
     var gameDate: String?
     var gameDateOnly: String?
     var gameType: String?
@@ -398,7 +402,7 @@ struct OtherGame: Codable, Identifiable, Hashable {
     var id: Int { jsonId ?? gameId ?? 0 }
 
     enum CodingKeys: String, CodingKey {
-        case gameId, gameDate, gameDateOnly, gameType, isTie, gameName, location, comment, updatedAt
+        case gameId, canEdit, gameDate, gameDateOnly, gameType, isTie, gameName, location, comment, updatedAt
         case winnerScore, loserScore, winners, losers, winner1, winner2, loser1, loser2
         case jsonId = "id"
     }
@@ -407,6 +411,7 @@ struct OtherGame: Codable, Identifiable, Hashable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         gameId = Self.optionalInt(c, .gameId)
         jsonId = Self.optionalInt(c, .jsonId)
+        canEdit = try c.decodeIfPresent(Bool.self, forKey: .canEdit)
         gameDate = try c.decodeIfPresent(String.self, forKey: .gameDate)
         gameDateOnly = try c.decodeIfPresent(String.self, forKey: .gameDateOnly)
         gameType = try c.decodeIfPresent(String.self, forKey: .gameType)
@@ -469,6 +474,31 @@ struct OtherGame: Codable, Identifiable, Hashable {
             return names.map { OtherGamePlayer(name: $0) }
         }
         return nil
+    }
+}
+
+enum SiteEditableGame {
+    case doubles(DoublesGame)
+    case vollis(VollisGame)
+    case other(OtherGame)
+
+    // Only the server knows the original entrant. Older cached rows and
+    // unsynced saves have no permission, and combined-view IDs are read-only.
+    var canEdit: Bool {
+        let ownedIDs = 1..<(1 << 32)
+        switch self {
+        case .doubles(let game):
+            return game.canEdit == true && ownedIDs.contains(game.id)
+        case .vollis(let game):
+            // A custom 1v1 result has a negative list ID but a positive Other game ID.
+            if game.source == "other" {
+                guard let original = game.otherGame, original.id == game.sourceId else { return false }
+                return game.canEdit == true && ownedIDs.contains(original.id)
+            }
+            return game.canEdit == true && ownedIDs.contains(game.id)
+        case .other(let game):
+            return game.canEdit == true && ownedIDs.contains(game.id)
+        }
     }
 }
 

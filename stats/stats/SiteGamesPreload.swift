@@ -25,6 +25,15 @@ struct SiteGamesSnapshot: Codable {
     var total: Int? = nil
 }
 
+extension SiteBrowseCache.Entry where Value == SiteGamesSnapshot {
+    // Keep older pages readable offline, but refresh missing permissions on connection.
+    var hasFreshGames: Bool {
+        isFresh() && value.doubles.allSatisfy { $0.canEdit != nil }
+            && value.vollis.allSatisfy { $0.canEdit != nil }
+            && value.other.allSatisfy { $0.canEdit != nil }
+    }
+}
+
 @MainActor
 enum SiteGamesPreload {
     static func run(selection: SiteGamesSelection, cache: SiteBrowseCache = .shared,
@@ -34,7 +43,7 @@ enum SiteGamesPreload {
         guard !Task.isCancelled, isCurrent() else { return }
         let saved = await cache.loadAsync(SiteGamesSnapshot.self, key: selection.cacheKey)
         guard !Task.isCancelled, isCurrent(), cache.generation == generation,
-              saved?.isFresh() != true else { return }
+              saved?.hasFreshGames != true else { return }
         do {
             let snapshot = try await fetch(selection)
             guard !Task.isCancelled, isCurrent(), cache.generation == generation else { return }

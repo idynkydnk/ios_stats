@@ -17,6 +17,14 @@ struct OtherGameEditingTests {
             try decoder.decode(OtherGame.self, from: Data(json.utf8))
         }
 
+        let editable = try game(#"{"game_id":7,"can_edit":true}"#)
+        let saved = try JSONDecoder().decode(OtherGame.self, from: JSONEncoder().encode(editable))
+        precondition(SiteEditableGame.other(saved).canEdit)
+        for row in [#"{"id":7}"#, #"{"id":7,"can_edit":false}"#, #"{"id":4294967297,"can_edit":true}"#] {
+            let readOnly = try game(row)
+            precondition(!SiteEditableGame.other(readOnly).canEdit)
+        }
+
         // Aggregate scores also accompany individual results; retain each player's score.
         let individual = try game(#"{"id":7,"winner_score":12,"loser_score":0,"winners":[{"name":"A","score":12},{"name":"B","score":"9"}],"losers":[{"name":"C","score":0}]}"#)
         precondition(individual.editingScoreType == "individual")

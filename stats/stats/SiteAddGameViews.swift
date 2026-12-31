@@ -1542,30 +1542,15 @@ struct SiteSavedGamePopup: View {
     }
 }
 
-enum SiteEditableGame {
-    case doubles(DoublesGame)
-    case vollis(VollisGame)
-    case other(OtherGame)
-
-    var id: Int {
-        switch self {
-        case .doubles(let game): return game.id
-        case .vollis(let game): return game.id
-        case .other(let game): return game.id
-        }
-    }
-}
-
 private struct SiteAddGameEditButton: View {
     let game: SiteEditableGame
     var disabled: Bool
     var onDismiss: () async -> Void
     @ObservedObject private var auth = SiteAuthManager.shared
-    @ObservedObject private var localGames = SiteLocalGameStore.shared
     @State private var showingEditor = false
 
     var body: some View {
-        if auth.isLoggedIn && game.id > 0 && game.id < 4_294_967_296 {
+        if auth.isLoggedIn && !auth.isPreviewing && game.canEdit {
             HStack {
                 Spacer()
                 Button {

@@ -1332,73 +1332,34 @@ struct SiteGamesView: View {
                             switch section {
                             case .doubles:
                                 ForEach(filteredDoubles) { g in
-                                    if g.id < 0 { Text("Saved on this phone · waiting for website stats").font(.caption).foregroundStyle(.secondary) }
-                                    DoublesGameRow(game: g, year: selectedYear, section: .doubles)
-                                        .listRowSeparator(.hidden)
-                                        .listRowBackground(appearance.panel)
-                                        .listRowInsets(EdgeInsets())
-                                    .buttonStyle(.borderless)
-                                    .swipeActions {
-                                        if canEdit && g.id > 0 && g.id < 4_294_967_296 && !isDeleting {
-                                            Button("Edit") { onEditDoubles(g) }
-                                            Button("Delete", role: .destructive) { Task { await deleteDoubles(g) } }
-                                        }
-                                    }
-                                    .contextMenu {
-                                        if canEdit && g.id > 0 && g.id < 4_294_967_296 && !isDeleting {
-                                            Button("Edit") { onEditDoubles(g) }
-                                            Button("Delete", role: .destructive) { Task { await deleteDoubles(g) } }
-                                        }
+                                    if g.id < 0 { pendingGameLabel }
+                                    gameRow(.doubles(g), edit: { onEditDoubles(g) }, delete: { await deleteDoubles(g) }) { edit in
+                                        DoublesGameRow(game: g, year: selectedYear, onEdit: edit)
                                     }
                                 }
                             case .vollis:
-                                ForEach(filteredVollis) { g in
-                                    if g.id < 0 { Text("Saved on this phone · waiting for website stats").font(.caption).foregroundStyle(.secondary) }
-                                    VollisGameRow(game: g, year: selectedYear, section: .vollis)
-                                        .listRowSeparator(.hidden)
-                                        .listRowBackground(appearance.panel)
-                                        .listRowInsets(EdgeInsets())
-                                    .buttonStyle(.borderless)
-                                    .swipeActions {
-                                        if canEdit && g.canEdit == true && !isDeleting {
-                                            Button("Edit") { if let original = g.otherGame { editingOtherGame = original } else { onEditVollis(g) } }
-                                            Button("Delete", role: .destructive) { Task { await deleteVollis(g) } }
-                                        }
-                                    }
-                                    .contextMenu {
-                                        if canEdit && g.canEdit == true && !isDeleting {
-                                            Button("Edit") { if let original = g.otherGame { editingOtherGame = original } else { onEditVollis(g) } }
-                                            Button("Delete", role: .destructive) { Task { await deleteVollis(g) } }
-                                        }
+                                ForEach(filteredVollis, id: \.listID) { g in
+                                    if g.id < 0 && g.sourceId == nil { pendingGameLabel }
+                                    gameRow(.vollis(g), edit: {
+                                        if let original = g.otherGame { editingOtherGame = original }
+                                        else { onEditVollis(g) }
+                                    }, delete: { await deleteVollis(g) }) { edit in
+                                        VollisGameRow(game: g, year: selectedYear, onEdit: edit)
                                     }
                                 }
                             case .other:
                                 ForEach(filteredOther) { g in
-                                    VStack(alignment: .leading, spacing: 7) {
-                                        if g.id < 0 { Text("Saved on this phone · waiting for website stats").font(.caption).foregroundStyle(.secondary) }
-                                        Text("\(g.gameName ?? "") · \(g.gameType ?? "")").font(.headline)
-                                        SiteGameDateLabel(raw: g.gameDate ?? g.gameDateOnly)
-                                        if g.isTie { Text("Tie").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary) }
-                                        SiteOtherGameScorePanel(game: g, winner: true, year: selectedYear)
-                                        SiteOtherGameScorePanel(game: g, winner: false, year: selectedYear)
-                                        if let c = g.comment, !c.isEmpty { Text(c).font(.caption).italic() }
-                                    }
-                                    .padding(.horizontal, 12).padding(.vertical, 10)
-                                        .listRowSeparator(.hidden)
-                                        .listRowBackground(appearance.panel)
-                                        .listRowInsets(EdgeInsets())
-                                    .buttonStyle(.borderless)
-                                    .swipeActions {
-                                        if canEdit && g.id > 0 && g.id < 4_294_967_296 && !isDeleting {
-                                            Button("Edit") { editingOtherGame = g }
-                                            Button("Delete", role: .destructive) { Task { await deleteOther(g) } }
+                                    gameRow(.other(g), edit: { editingOtherGame = g }, delete: { await deleteOther(g) }) { edit in
+                                        VStack(alignment: .leading, spacing: 7) {
+                                            if g.id < 0 { pendingGameLabel }
+                                            Text("\(g.gameName ?? "") · \(g.gameType ?? "")").font(.headline)
+                                            SiteGameDateLabel(raw: g.gameDate ?? g.gameDateOnly, onEdit: edit)
+                                            if g.isTie { Text("Tie").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary) }
+                                            SiteOtherGameScorePanel(game: g, winner: true, year: selectedYear)
+                                            SiteOtherGameScorePanel(game: g, winner: false, year: selectedYear)
+                                            if let c = g.comment, !c.isEmpty { Text(c).font(.caption).italic() }
                                         }
-                                    }
-                                    .contextMenu {
-                                        if canEdit && g.id > 0 && g.id < 4_294_967_296 && !isDeleting {
-                                            Button("Edit") { editingOtherGame = g }
-                                            Button("Delete", role: .destructive) { Task { await deleteOther(g) } }
-                                        }
+                                        .padding(.horizontal, 12).padding(.vertical, 10)
                                     }
                                 }
                             }
@@ -1460,6 +1421,30 @@ struct SiteGamesView: View {
                 dataRevision = UUID()
             }
         }
+    }
+
+    private var pendingGameLabel: some View {
+        Text("Saved on this phone · waiting for website stats").font(.caption).foregroundStyle(.secondary)
+    }
+
+    private func gameRow<Content: View>(_ game: SiteEditableGame,
+                                        edit: @escaping () -> Void,
+                                        delete: @escaping () async -> Void,
+                                        @ViewBuilder content: (_ onEdit: (() -> Void)?) -> Content) -> some View {
+        let allowed = canEdit && shared == nil && !isDeleting && game.canEdit
+        @ViewBuilder func actions() -> some View {
+            if allowed {
+                Button("Edit", action: edit)
+                Button("Delete", role: .destructive) { Task { await delete() } }
+            }
+        }
+        return content(allowed ? edit : nil)
+            .listRowSeparator(.hidden)
+            .listRowBackground(appearance.panel)
+            .listRowInsets(EdgeInsets())
+            .buttonStyle(.borderless)
+            .swipeActions { actions() }
+            .contextMenu { actions() }
     }
 
     private var visibleGameCount: Int {
@@ -1534,7 +1519,7 @@ struct SiteGamesView: View {
             if shared != nil { error = "Connect to the internet to view shared games." }
             return
         }
-        if !force, !older, cached?.isFresh() == true { return }
+        if !force, !older, cached?.hasFreshGames == true { return }
         do {
             switch section {
             case .doubles:
@@ -1715,8 +1700,31 @@ struct SitePlayerNamesLine: View {
 
 struct SiteGameDateLabel: View {
     var raw: String?
+    var onEdit: (() -> Void)? = nil
 
     var body: some View {
+        HStack(spacing: 8) {
+            dateLabel
+            if let onEdit {
+                Spacer(minLength: 0)
+                Button(action: onEdit) {
+                    Label("Edit", systemImage: "pencil")
+                        .labelStyle(.titleAndIcon)
+                        .font(.caption.weight(.semibold))
+                        .fixedSize()
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(.tint.opacity(0.12), in: Capsule())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Edit game")
+                .padding(.vertical, -7)
+            }
+        }
+    }
+
+    private var dateLabel: some View {
         Group {
             if let date = DoublesGame.parseDate(raw) {
                 if raw?.contains(":") == true {
@@ -1799,10 +1807,11 @@ struct DoublesGameRow: View {
     var game: DoublesGame
     var year: String? = nil
     var section: GameSection = .doubles
+    var onEdit: (() -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             if let format = game.gameName { Text(format).font(.subheadline.weight(.semibold)) }
-            SiteGameDateLabel(raw: game.gameDate)
+            SiteGameDateLabel(raw: game.gameDate, onEdit: onEdit)
             SiteTeamScorePanel(score: game.winnerScore, winner: true) {
                 playerPair(game.winner1, game.winner2, color: .green)
             }
@@ -1830,10 +1839,11 @@ struct VollisGameRow: View {
     var game: VollisGame
     var year: String? = nil
     var section: GameSection = .vollis
+    var onEdit: (() -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(game.gameName ?? "Vollis").font(.subheadline.weight(.semibold))
-            SiteGameDateLabel(raw: game.gameDate)
+            SiteGameDateLabel(raw: game.gameDate, onEdit: onEdit)
             SiteTeamScorePanel(score: game.winnerScore, winner: true) {
                 if let name = game.winner { SitePlayerNameLink(name: name, year: year, section: section, color: .green) }
             }

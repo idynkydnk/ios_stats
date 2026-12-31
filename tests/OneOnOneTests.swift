@@ -16,6 +16,16 @@ struct OneOnOneTests {
         let payload = try decoder.decode(GamesListPayload<VollisGame>.self, from: Data(json.utf8))
         precondition(Set(payload.games.map(\.id)).count == 2, "Records from different stores must not collide")
         let boxes = payload.games[1]
+        precondition(!SiteEditableGame.vollis(payload.games[0]).canEdit)
+        precondition(SiteEditableGame.vollis(boxes).canEdit, "Use the original 1v1 game, not its negative list ID")
+        let pending = try decoder.decode(VollisGame.self, from: Data(#"{"id":-1,"can_edit":false}"#.utf8))
+        precondition(pending.listID != boxes.listID && !SiteEditableGame.vollis(pending).canEdit)
+        var missingOriginal = boxes
+        missingOriginal.otherGame = nil
+        precondition(!SiteEditableGame.vollis(missingOriginal).canEdit)
+        var vollis = payload.games[0]
+        vollis.canEdit = true
+        precondition(SiteEditableGame.vollis(vollis).canEdit)
         precondition(boxes.sourceId == 1 && boxes.id == -1 && boxes.canEdit == true)
         precondition(boxes.otherGame?.id == 1 && boxes.otherGame?.editingScoreType == "individual")
         precondition(boxes.otherGame?.comment == "Original comment")
