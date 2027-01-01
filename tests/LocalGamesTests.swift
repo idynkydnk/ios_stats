@@ -32,6 +32,25 @@ struct LocalGamesTests {
         precondition(first.doublesGame?.winner1 == "A")
         let restored = try SiteLocalGameLedger(url: file)
         precondition(restored.games.count == 2 && restored.games[0].id == first.id)
+        // Reopening Add, switching formats, and syncing must keep the original save time.
+        let saved = restored.games.last!
+        let savedAt = saved.savedAt!
+        precondition(saved.recentLocation(for: "alice", now: savedAt) == "Beach")
+        precondition(saved.recentLocation(for: "alice", now: savedAt.addingTimeInterval(3599)) == "Beach")
+        precondition(saved.recentLocation(for: "alice", now: savedAt.addingTimeInterval(3600)) == nil)
+        precondition(saved.recentLocation(for: "alice", now: savedAt.addingTimeInterval(-1)) == nil)
+        precondition(saved.recentLocation(for: "bob", now: savedAt) == nil)
+        var rejectedGame = saved
+        rejectedGame.needsAttention = true
+        precondition(rejectedGame.recentLocation(for: "alice", now: savedAt) == nil)
+        var legacy = saved
+        legacy.savedAt = nil
+        let legacyData = try JSONEncoder().encode(legacy)
+        let oldGame = try JSONDecoder().decode(SiteLocalGame.self, from: legacyData)
+        precondition(oldGame.recentLocation(for: "alice") == nil)
+        var skipped = saved
+        skipped.body = Data(#"{"location":""}"#.utf8)
+        precondition(skipped.recentLocation(for: "alice", now: savedAt) == "")
         var selection = SiteLocalSelection(section: .doubles, year: String(day.prefix(4)))
         var projected = SiteLocalStats.doubles(nil, games: restored.games, selection: selection)!
         precondition(projected.todayGameCount == 2)
@@ -40,6 +59,7 @@ struct LocalGamesTests {
         precondition(projected.todayStats.first { $0.name == "B" }?.plusMinus == 12)
         // A successful POST must not subtract from an old displayed snapshot.
         try restored.acknowledge(first.id, serverID: 70)
+        precondition(restored.games[0].savedAt == first.savedAt)
         projected = SiteLocalStats.doubles(nil, games: restored.games, selection: selection)!
         precondition(projected.todayGameCount == 2)
         var base = DoublesStatsPayload(syncedLocalGameIds: [first.id], year: selection.year, displayYear: selection.year, showingPreviousYear: false, minimumGames: 1, allYears: [], stats: [RankingRow(name: "A", wins: 3, losses: 1, winPct: 0.75, rating: 25)], rareStats: [], todayStats: [RankingRow(name: "A", wins: 1, losses: 0, winPct: 1)], todayGameCount: 1)

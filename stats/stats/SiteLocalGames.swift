@@ -16,11 +16,19 @@ nonisolated struct SiteLocalGame: Codable, Identifiable {
     var owner: String
     var kind: String
     var body: Data
+    // Local save time, independent of the game date and any later sync.
+    var savedAt: Date?
     var serverID: Int? = nil
     var failure: String? = nil
     var needsAttention = false
 
     var fields: [String: Any] { (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:] }
+    func recentLocation(for username: String?, now: Date = Date()) -> String? {
+        guard owner == username, !needsAttention, let savedAt,
+              (0..<3600).contains(now.timeIntervalSince(savedAt)) else { return nil }
+        // An explicitly skipped location is a choice too.
+        return fields["location"] as? String
+    }
     var day: String { String((fields["game_date"] as? String ?? "").prefix(10)) }
     var gameName: String { kind == "doubles" ? "Doubles" : kind == "vollis" ? "Vollis" : fields["game_name"] as? String ?? "" }
     var oneOnOne: Bool { kind == "vollis" || fields["one_on_one"] as? Bool == true }
@@ -103,7 +111,8 @@ nonisolated final class SiteLocalGameLedger {
         var fields = fields
         fields["client_game_id"] = id
         let item = SiteLocalGame(id: id, localID: (games.map(\.localID).min() ?? 0) - 1,
-                                 owner: owner, kind: kind, body: try JSONSerialization.data(withJSONObject: fields, options: .sortedKeys))
+                                 owner: owner, kind: kind, body: try JSONSerialization.data(withJSONObject: fields, options: .sortedKeys),
+                                 savedAt: Date())
         try replace(games + [item])
         return item
     }

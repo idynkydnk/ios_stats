@@ -10,27 +10,32 @@ final class SiteGameLocation: NSObject, ObservableObject, @preconcurrency CLLoca
     @Published private(set) var message = ""
     @Published private(set) var showsMapCredit = false
     @Published var reviewing = false
-    private var confirmed: String?
+    private enum Source { case lookup, typed, confirmed, previousGame }
+    private var labelSource = Source.lookup
+    private var recentLocation: String? {
+        SiteLocalGameStore.shared.games.last?.recentLocation(for: SiteAuthManager.shared.username)
+    }
     private var manager: CLLocationManager?
     private var geocoder: CLGeocoder?
     private var lookupTask: Task<Void, Never>?
     private var timeout: Task<Void, Never>?
-    private var manual = false
     private var requested = false
     private let unavailable = "Couldn’t find your location. Try again or enter a place."
 
     func enter(_ value: String) {
         cancel()
-        confirmed = nil
-        manual = true
+        labelSource = .typed
         showsMapCredit = false
         text = value
     }
 
     func reviewBeforeSave() -> Bool {
-        guard confirmed != text else { return false }
-        let catalog = SiteGameLocationLabel.shared
-        guard !manual || catalog.needsVenue(text) else { return false }
+        switch labelSource {
+        case .confirmed: return false
+        case .typed where !SiteGameLocationLabel.shared.needsVenue(text): return false
+        case .previousGame where recentLocation == text: return false
+        default: break
+        }
         // Freeze the label while the player decides, even if GPS finishes late.
         cancel()
         reviewing = true
@@ -39,20 +44,27 @@ final class SiteGameLocation: NSObject, ObservableObject, @preconcurrency CLLoca
 
     func confirm(_ value: String) {
         enter(value)
-        confirmed = value
+        labelSource = .confirmed
         reviewing = false
     }
 
-    func beginNewGame() {
-        guard !manual && !finding else { return }
-        text = ""
+    func beginNewGame(reuseLastGame: Bool) {
+        guard labelSource != .typed && labelSource != .confirmed && !finding else { return }
         showsMapCredit = false
+        if reuseLastGame, let recentLocation {
+            cancel()
+            labelSource = .previousGame
+            text = recentLocation
+            return
+        }
+        text = ""
         locate()
     }
 
     func nextGame() {
         cancel()
-        manual = false
+        labelSource = .previousGame
+        showsMapCredit = false
         text = SiteGameLocationLabel.shared.normalized(text)
     }
 
@@ -73,7 +85,7 @@ final class SiteGameLocation: NSObject, ObservableObject, @preconcurrency CLLoca
 
     func locate() {
         cancel()
-        confirmed = nil
+        labelSource = .lookup
         finding = true
         let source = CLLocationManager()
         manager = source
@@ -157,7 +169,6 @@ final class SiteGameLocation: NSObject, ObservableObject, @preconcurrency CLLoca
 
     private func accept(_ label: String) {
         cancel(label.components(separatedBy: ", ").count < 4 ? "Found the town. No exact venue match." : "")
-        manual = false
         showsMapCredit = false
         text = label
     }
@@ -168,6 +179,7 @@ struct SiteGameLocationRow<Field: Hashable>: View {
     let isNew: Bool
     let field: Field
     let focus: FocusState<Field?>.Binding
+    var reuseLastGame = true
     var suggestions: [String] = []
     let onConfirm: () -> Void
     @State private var query = ""
@@ -253,9 +265,9 @@ struct SiteGameLocationRow<Field: Hashable>: View {
             let items = (try? await PythonAnywhereClient.shared.recentGameLocations()) ?? []
             if !Task.isCancelled && auth.username == username { recent = items }
         }
-        .onAppear { if isNew { location.beginNewGame() } }
+        .onAppear { if isNew { location.beginNewGame(reuseLastGame: reuseLastGame) } }
         .onChange(of: isNew) { _, newGame in
-            if newGame { location.beginNewGame() } else { location.cancel() }
+            if newGame { location.beginNewGame(reuseLastGame: reuseLastGame) } else { location.cancel() }
         }
         .onChange(of: scene) { _, phase in
             if phase == .background { location.cancel() }

@@ -121,7 +121,7 @@ private struct TournamentSetup: View {
                     }.pickerStyle(.segmented)
                     Text("Location").frame(maxWidth: .infinity, alignment: .leading)
                     SiteGameLocationRow(location: location, isNew: true, field: -1, focus: $focus,
-                                        suggestions: locations) {
+                                        reuseLastGame: false, suggestions: locations) {
                         Task { await save() }
                     }
                     LabeledContent("Buy-in per player ($)") {
