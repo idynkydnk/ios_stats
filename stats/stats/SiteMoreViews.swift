@@ -41,6 +41,9 @@ struct SiteMoreView: View {
                         NavigationLink { SitePlayersView() } label: {
                             Label("Players", systemImage: "person.2.fill")
                         }
+                        NavigationLink { SitePetCharactersView() } label: {
+                            Label("Pet characters", systemImage: "pawprint")
+                        }
                     }
                     if auth.isLoggedIn {
                         NavigationLink { SiteTournamentsView() } label: {
@@ -1471,6 +1474,8 @@ struct SiteAIStyleView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
+                SitePetPromptButton(prompt: $customPrompt)
+
                 Text("Illustration")
                     .font(.headline)
                     .padding(.top, 8)
@@ -2211,6 +2216,7 @@ struct SiteFlyerView: View {
                         RoundedRectangle(cornerRadius: 10)
                             .stroke(focused == .details ? SiteAddAccent.orange : Color.clear, lineWidth: 2)
                     )
+                    SitePetPromptButton(prompt: $imageDetails)
                 }
 
                 SiteAddActionButton(

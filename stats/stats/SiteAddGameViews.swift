@@ -22,6 +22,7 @@ struct SiteAddDoublesView: View {
     @State private var loserScore: Int?
     @State private var comments = ""
     @StateObject private var gameLocation = SiteGameLocation()
+    @State private var gameTime = SiteGameTime()
     @State private var players: [String] = []
     @State private var playerSuggestionsRevision = UUID()
     @State private var error: String?
@@ -49,7 +50,7 @@ struct SiteAddDoublesView: View {
         guard today != nil || !missing.isEmpty else { return nil }
         let savedToday = (today?.games ?? []).filter { siteIsToday($0.date) }
         let savedStats = savedToday.count == (today?.games.count ?? 0) ? (today?.stats ?? []) : []
-        return TodaysDoublesDashboard(year: today?.year ?? "", stats: SiteLocalStats.rows(savedStats, adding: missing), games: missing.reversed().compactMap { $0.doublesGame } + savedToday)
+        return TodaysDoublesDashboard(year: today?.year ?? "", stats: SiteLocalStats.rows(savedStats, adding: missing), games: siteGamesByTime(missing.reversed().compactMap { $0.doublesGame }, savedToday) { $0.gameDate })
     }
 
     private var winnerChips: [Int] { tournament == nil ? [21, 15, 22, 23, 16] : [21, 22, 23, 24, 25] }
@@ -105,6 +106,7 @@ struct SiteAddDoublesView: View {
                         SiteGameLocationRow(location: gameLocation, isNew: gameToEdit == nil, field: Field.location, focus: $focused) {
                             Task { await save() }
                         }
+                        SiteGameTimeRow(time: $gameTime, original: gameToEdit?.gameDate) { focused = nil }
                     }
 
                     HStack(spacing: 8) {
@@ -285,6 +287,7 @@ struct SiteAddDoublesView: View {
     }
 
     private func applyEdit() {
+        gameTime = SiteGameTime()
         guard let g = gameToEdit else { return }
         winner1 = g.winner1 ?? ""; winner2 = g.winner2 ?? ""
         loser1 = g.loser1 ?? ""; loser2 = g.loser2 ?? ""
@@ -311,6 +314,7 @@ struct SiteAddDoublesView: View {
     }
 
     private func clearForm(focusFirst: Bool) {
+        gameTime = SiteGameTime()
         winner1 = ""; winner2 = ""; loser1 = ""; loser2 = ""
         winnerScore = nil; loserScore = nil; comments = ""
         gameLocation.nextGame()
@@ -344,12 +348,9 @@ struct SiteAddDoublesView: View {
             "loser1": names[2], "loser2": names[3],
             "winner_score": ws, "loser_score": ls,
             "comments": comments,
-            "entered_timezone": TimeZone.current.identifier,
             "location": cleanLocation,
         ]
-        // Edits omit the date so the server keeps the original game time,
-        // including when an offline edit is synced later.
-        if gameToEdit == nil { fields["game_date"] = siteNowString() }
+        gameTime.apply(to: &fields, editing: gameToEdit != nil, original: gameToEdit?.gameDate)
         focused = nil
         if gameToEdit == nil {
             savedGame = SiteSavedGameReceipt(title: "Doubles", status: "Saving…", isSaving: true,
@@ -427,13 +428,15 @@ struct SiteAddVollisView: View {
     @State private var winnerScore: Int?
     @State private var loserScore: Int?
     @StateObject private var gameLocation = SiteGameLocation()
+    @State private var gameTime = SiteGameTime()
     @State private var players: [String] = []
     @State private var playerSuggestionsRevision = UUID()
     @State private var todayGames: [VollisGame] = []
     @State private var includedToday: [String]? = nil
     private var displayedTodayGames: [VollisGame] {
         let selection = SiteLocalSelection(section: .vollis, year: "All years", game: "Vollis")
-        return SiteLocalStats.missing(localGames.games, included: includedToday).filter { selection.matches($0, today: true) }.reversed().compactMap { $0.vollisGame } + todayGames
+        let missing = SiteLocalStats.missing(localGames.games, included: includedToday).filter { selection.matches($0, today: true) }
+        return siteGamesByTime(missing.reversed().compactMap { $0.vollisGame }, todayGames) { $0.gameDate }
     }
     @State private var error: String?
     @State private var banner: String?
@@ -491,6 +494,7 @@ struct SiteAddVollisView: View {
                     SiteGameLocationRow(location: gameLocation, isNew: gameToEdit == nil, field: Field.location, focus: $focused) {
                         Task { await save() }
                     }
+                    SiteGameTimeRow(time: $gameTime, original: gameToEdit?.gameDate) { focused = nil }
 
                     HStack(spacing: 8) {
                         SiteAddActionButton(title: saving ? "Saving…" : (gameToEdit == nil ? "Save" : "Update"), filled: true, disabled: saving || !auth.isLoggedIn) {
@@ -577,6 +581,7 @@ struct SiteAddVollisView: View {
     }
 
     private func clearForm() {
+        gameTime = SiteGameTime()
         winner = ""; loser = ""
         winnerScore = nil; loserScore = nil
         gameLocation.nextGame()
@@ -605,11 +610,9 @@ struct SiteAddVollisView: View {
         var fields: [String: Any] = [
             "winner": w, "loser": l,
             "winner_score": ws, "loser_score": ls,
-            "entered_timezone": TimeZone.current.identifier,
             "location": cleanLocation,
         ]
-        // Edits omit the date so the server keeps the original game time.
-        if gameToEdit == nil { fields["game_date"] = siteNowString() }
+        gameTime.apply(to: &fields, editing: gameToEdit != nil, original: gameToEdit?.gameDate)
         focused = nil
         if gameToEdit == nil {
             savedGame = SiteSavedGameReceipt(title: "Vollis", status: "Saving…", isSaving: true, winners: w, losers: l,
@@ -673,6 +676,7 @@ struct SiteAddOtherView: View {
     @State private var teamLoserScore: Int?
     @State private var comment = ""
     @StateObject private var gameLocation = SiteGameLocation()
+    @State private var gameTime = SiteGameTime()
     @State private var knownNames: [String] = PythonAnywhereClient.shared.cachedOtherGameCatalog?.suggestedNames ?? []
     @State private var knownFormats: [String] = PythonAnywhereClient.shared.cachedOtherGameCatalog?.oneOnOneFormats ?? ["Vollis"]
     @State private var loadingGameNames = false
@@ -698,12 +702,13 @@ struct SiteAddOtherView: View {
         let missing = SiteLocalStats.missing(localGames.games, included: includedOtherToday).filter {
             $0.kind == "other" && $0.day == SiteStatsFilters.day(Date()) && (!oneOnOneOnly || $0.oneOnOne)
         }
-        return missing.reversed().compactMap { $0.otherGame } + todayGames
+        return siteGamesByTime(missing.reversed().compactMap { $0.otherGame }, todayGames) { $0.gameDate ?? $0.gameDateOnly }
     }
     private var displayedTodayVollis: [VollisGame] {
-        SiteLocalStats.missing(localGames.games, included: includedVollisToday).filter {
+        let missing = SiteLocalStats.missing(localGames.games, included: includedVollisToday).filter {
             $0.kind == "vollis" && $0.day == SiteStatsFilters.day(Date())
-        }.reversed().compactMap { $0.vollisGame } + todayVollisGames
+        }
+        return siteGamesByTime(missing.reversed().compactMap { $0.vollisGame }, todayVollisGames) { $0.gameDate }
     }
     @ObservedObject private var auth = SiteAuthManager.shared
     @ObservedObject private var localGames = SiteLocalGameStore.shared
@@ -837,6 +842,7 @@ struct SiteAddOtherView: View {
                     SiteGameLocationRow(location: gameLocation, isNew: gameToEdit == nil, field: Field.location, focus: $focused) {
                         Task { await save() }
                     }
+                    SiteGameTimeRow(time: $gameTime, original: gameToEdit?.gameDate ?? gameToEdit?.gameDateOnly) { focused = nil }
 
                     HStack(spacing: 8) {
                         SiteAddActionButton(title: saving ? "Saving…" : (gameToEdit == nil ? "Save" : "Update"), filled: true, disabled: saving) { Task { await save() } }
@@ -945,6 +951,7 @@ struct SiteAddOtherView: View {
     }
 
     private func applyEdit() {
+        gameTime = SiteGameTime()
         guard let game = gameToEdit else { return }
         gameName = game.gameName ?? ""
         selectPlayerGame(gameName)
@@ -1161,6 +1168,7 @@ struct SiteAddOtherView: View {
     }
 
     private func clearForm(keeping setup: SiteOtherGameSetup? = nil) {
+        gameTime = SiteGameTime()
         clearPlayers()
         applySetup(setup)
         gameLocation.nextGame()
@@ -1335,11 +1343,10 @@ struct SiteAddOtherView: View {
             "score_type": scoreType,
             "is_tie": isTie && allowsTie,
             "comment": comment,
-            "entered_timezone": TimeZone.current.identifier,
             "location": cleanLocation,
         ]
         if oneOnOneOnly { fields["one_on_one"] = true }
-        if gameToEdit == nil { fields["game_date"] = siteNowString() }
+        gameTime.apply(to: &fields, editing: gameToEdit != nil, original: gameToEdit?.gameDate ?? gameToEdit?.gameDateOnly)
         if scoreType == "team" {
             if let ws = teamWinnerScore { fields["winner_score"] = ws }
             if let ls = teamLoserScore { fields["loser_score"] = ls }

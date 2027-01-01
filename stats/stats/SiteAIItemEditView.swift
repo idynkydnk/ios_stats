@@ -91,6 +91,9 @@ struct SiteAIItemEditView: View {
                 }
                 SiteListSection("Remake picture") {
                     field("Picture instructions", \.scenePrompt, multiline: true)
+                    SitePetPromptButton(prompt: Binding(
+                        get: { item?.scenePrompt ?? "" }, set: { item?.scenePrompt = $0 }
+                    ))
                     Text("Edit the saved instructions, or clear them to build a new prompt from the saved games or event details. Remaking replaces the current picture.")
                         .font(.caption).foregroundStyle(.secondary)
                 }

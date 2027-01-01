@@ -1463,16 +1463,16 @@ struct SiteGamesView: View {
         }
     }
     private var filteredDoubles: [DoublesGame] {
-        if totalGames != nil { return pendingRows.compactMap { $0.doublesGame } + doubles }
-        return pendingRows.compactMap { $0.doublesGame } + doubles.filter { legacyMatches([$0.winner1, $0.winner2, $0.loser1, $0.loser2, $0.comments].compactMap { $0 }.joined(separator: " ")) }
+        let saved = totalGames != nil ? doubles : doubles.filter { legacyMatches([$0.winner1, $0.winner2, $0.loser1, $0.loser2, $0.comments].compactMap { $0 }.joined(separator: " ")) }
+        return siteGamesByTime(pendingRows.compactMap { $0.doublesGame }, saved) { $0.gameDate }
     }
     private var filteredVollis: [VollisGame] {
-        if totalGames != nil { return pendingRows.compactMap { $0.vollisGame } + vollis }
-        return pendingRows.compactMap { $0.vollisGame } + vollis.filter { legacyMatches("\($0.winner ?? "") \($0.loser ?? "")") }
+        let saved = totalGames != nil ? vollis : vollis.filter { legacyMatches("\($0.winner ?? "") \($0.loser ?? "")") }
+        return siteGamesByTime(pendingRows.compactMap { $0.vollisGame }, saved) { $0.gameDate }
     }
     private var filteredOther: [OtherGame] {
-        if totalGames != nil { return pendingRows.compactMap { $0.otherGame } + other }
-        return pendingRows.compactMap { $0.otherGame } + other.filter { (selectedOtherGame.isEmpty || $0.gameName == selectedOtherGame) && legacyMatches("\($0.gameName ?? "") \($0.displayWinners) \($0.displayLosers)") }
+        let saved = totalGames != nil ? other : other.filter { (selectedOtherGame.isEmpty || $0.gameName == selectedOtherGame) && legacyMatches("\($0.gameName ?? "") \($0.displayWinners) \($0.displayLosers)") }
+        return siteGamesByTime(pendingRows.compactMap { $0.otherGame }, saved) { $0.gameDate ?? $0.gameDateOnly }
     }
 
     @MainActor

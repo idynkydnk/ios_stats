@@ -64,10 +64,48 @@ enum SiteAddAccent {
     static var orange: Color { Color.accentColor }
 }
 
-func siteNowString() -> String {
-    let df = DateFormatter()
-    df.dateFormat = "yyyy-MM-dd HH:mm:ss"
-    return df.string(from: Date())
+struct SiteGameTimeRow: View {
+    @Binding var time: SiteGameTime
+    let original: String?
+    let dismissKeyboard: () -> Void
+    @State private var openedAt = Date()
+
+    var body: some View {
+        let displayed = time.selected ?? DoublesGame.parseDate(original)
+        DisclosureGroup(isExpanded: $time.expanded) {
+            VStack(spacing: 8) {
+                DatePicker("Game date and time", selection: Binding(
+                    get: { displayed ?? openedAt },
+                    set: { time.selected = $0 }
+                ), displayedComponents: [.date, .hourAndMinute])
+                .labelsHidden()
+                .datePickerStyle(.compact)
+                HStack {
+                    Button("Yesterday") { time.yesterday(from: displayed ?? openedAt) }
+                    Spacer()
+                    Button(original == nil ? "Use current time" : "Restore original") {
+                        time = SiteGameTime()
+                    }
+                }
+                .buttonStyle(.borderless)
+            }
+            .padding(.vertical, 6)
+        } label: {
+            Label {
+                Text(displayed?.formatted(date: .abbreviated, time: .shortened) ?? "Game time · Now")
+            } icon: {
+                Image(systemName: "clock")
+            }
+            .foregroundStyle(time.selected == nil ? Color.secondary : Color.accentColor)
+        }
+        .font(.subheadline)
+        .onChange(of: time.expanded) { _, expanded in
+            if expanded {
+                openedAt = Date()
+                dismissKeyboard()
+            }
+        }
+    }
 }
 
 func sitePromote(_ names: [String], in list: inout [String]) {

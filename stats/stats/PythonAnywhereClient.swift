@@ -408,6 +408,33 @@ final class PythonAnywhereClient {
         if r.success == false { throw SiteAPIError.message(r.error ?? "Rename failed") }
     }
 
+    private struct PetLibrary: Decodable { let pets: [SitePet] }
+
+    func petCharacters() async throws -> [SitePet] {
+        let library: PetLibrary = try await get("/api/pets", preview: false)
+        return library.pets
+    }
+
+    func petPicture(id: String) async throws -> Data {
+        try await getRaw("/api/pets/\(id)/picture")
+    }
+
+    func createPet(name: String, photo: Data) async throws -> [SitePet] {
+        try await requireAIConsent()
+        let library: PetLibrary = try await upload("/api/pets", imageData: photo, filename: "pet.jpg", name: name)
+        return library.pets
+    }
+
+    func remakePet(id: String) async throws -> [SitePet] {
+        try await requireAIConsent()
+        let library: PetLibrary = try await postJSON("/api/pets/\(id)/generate", json: [String: String]())
+        return library.pets
+    }
+
+    func deletePet(id: String) async throws {
+        try await delete("/api/pets/\(id)")
+    }
+
     func uploadPlayerPhoto(name: String, imageData: Data, filename: String) async throws -> String {
         try await requireAIConsent()
         struct Msg: Decodable { var success: Bool; var photoUrl: String?; var error: String? }
@@ -1091,6 +1118,8 @@ final class PythonAnywhereClient {
         }
         var req = URLRequest(url: url(path, query: query))
         req.httpMethod = method
+        // If the queue worker is offline, the server generates the pet during this request.
+        if method == "POST", path.hasPrefix("/api/pets") { req.timeoutInterval = 300 }
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("1", forHTTPHeaderField: "X-Stats-Account-Required")
         if method == "GET", shared == nil { req.setValue("1", forHTTPHeaderField: "X-Stats-Local-Snapshot") }
@@ -1215,11 +1244,14 @@ final class PythonAnywhereClient {
         await recordSuccessfulMutation(req)
     }
 
-    private func upload<T: Decodable>(_ path: String, imageData: Data, filename: String) async throws -> T {
+    private func upload<T: Decodable>(_ path: String, imageData: Data, filename: String, name: String? = nil) async throws -> T {
         let boundary = "Boundary-\(UUID().uuidString)"
         var req = request(path, method: "POST", authed: true)
         req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         var body = Data()
+        if let name {
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\n\(name)\r\n".utf8))
+        }
         body.append("--\(boundary)\r\n".data(using: .utf8)!)
         body.append("Content-Disposition: form-data; name=\"photo\"; filename=\"\(filename)\"\r\n".data(using: .utf8)!)
         body.append("Content-Type: image/jpeg\r\n\r\n".data(using: .utf8)!)
