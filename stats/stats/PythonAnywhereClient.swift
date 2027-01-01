@@ -419,9 +419,16 @@ final class PythonAnywhereClient {
         try await getRaw("/api/pets/\(id)/picture")
     }
 
-    func createPet(name: String, photo: Data) async throws -> [SitePet] {
+    func createPet(name: String, photo: Data, playerName: String? = nil) async throws -> [SitePet] {
         try await requireAIConsent()
-        let library: PetLibrary = try await upload("/api/pets", imageData: photo, filename: "pet.jpg", name: name)
+        let library: PetLibrary = try await upload("/api/pets", imageData: photo, filename: "pet.jpg",
+                                                   name: name, playerName: playerName)
+        return library.pets
+    }
+
+    func linkPet(id: String, playerName: String?) async throws -> [SitePet] {
+        let player: Any = playerName.map { $0 as Any } ?? NSNull()
+        let library: PetLibrary = try await putJSON("/api/pets/\(id)/player", json: ["player_name": player])
         return library.pets
     }
 
@@ -1244,13 +1251,17 @@ final class PythonAnywhereClient {
         await recordSuccessfulMutation(req)
     }
 
-    private func upload<T: Decodable>(_ path: String, imageData: Data, filename: String, name: String? = nil) async throws -> T {
+    private func upload<T: Decodable>(_ path: String, imageData: Data, filename: String,
+                                      name: String? = nil, playerName: String? = nil) async throws -> T {
         let boundary = "Boundary-\(UUID().uuidString)"
         var req = request(path, method: "POST", authed: true)
         req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         var body = Data()
         if let name {
             body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\n\(name)\r\n".utf8))
+        }
+        if let playerName {
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"player_name\"\r\n\r\n\(playerName)\r\n".utf8))
         }
         body.append("--\(boundary)\r\n".data(using: .utf8)!)
         body.append("Content-Disposition: form-data; name=\"photo\"; filename=\"\(filename)\"\r\n".data(using: .utf8)!)

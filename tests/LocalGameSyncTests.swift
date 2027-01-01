@@ -27,6 +27,7 @@ enum SitePublicLink {
 @MainActor final class PythonAnywhereClient {
     static let shared = PythonAnywhereClient()
     var receiptIDs: [String: Int] = [:]
+    var rememberedGameIDs: [String] = []
     var attempts = 0
     var inFlight = 0
     var maximumInFlight = 0
@@ -34,6 +35,9 @@ enum SitePublicLink {
     var rejection: Int? = nil
     var capabilityAvailable = true
     var onUpload: ((SiteLocalGame) async -> Void)?
+    func rememberPlayers(in game: SiteLocalGame) {
+        rememberedGameIDs.append(game.id)
+    }
     func requireLocalGameSync() async throws {
         if !capabilityAvailable { throw URLError(.badServerResponse) }
     }
@@ -68,6 +72,8 @@ enum SitePublicLink {
         try store.save(kind: "doubles", fields: fields)
         try store.save(kind: "doubles", fields: fields)
         precondition(store.pending.count == 2 && PythonAnywhereClient.shared.attempts == 0)
+        let offlineIDs = store.pending.map(\.id)
+        precondition(PythonAnywhereClient.shared.rememberedGameIDs == offlineIDs)
         let restored = SiteLocalGameStore(url: file)
         restored.selectAccount("alice")
         precondition(restored.pending.count == 2)
@@ -77,6 +83,7 @@ enum SitePublicLink {
         try await eventually { restored.pending.isEmpty && !restored.syncing }
         precondition(PythonAnywhereClient.shared.receiptIDs.count == 2)
         precondition(PythonAnywhereClient.shared.attempts == 3 && PythonAnywhereClient.shared.maximumInFlight == 1)
+        precondition(PythonAnywhereClient.shared.rememberedGameIDs == offlineIDs)
         let saved = try SiteLocalGameLedger(url: file)
         precondition(saved.games.allSatisfy { $0.serverID != nil })
         // A validation failure stays durable, visible, and is not retried forever.

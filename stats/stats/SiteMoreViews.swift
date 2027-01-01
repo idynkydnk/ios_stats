@@ -470,10 +470,12 @@ struct SiteEditPlayerView: View {
                         }
                         .disabled(aiBusy)
                     }
-                    Text("A full-body person with this face and every signature look, including props (a motorhome look means a motorhome in the picture). Recaps and flyers add the sport. Generate one, or upload your own picture. Takes about a minute to generate — you can leave after you tap Create. Replacing a picture keeps the previous one so Kyle can switch it back. If they don’t have a character yet, group pictures use their face photo. Players with no photo, signature look, or character are left out of group pictures.")
+                    Text("A full-body person with this face and every signature look, including props (a motorhome look means a motorhome in the picture). Recaps and flyers add the sport. Generate one, or upload your own picture. Takes about a minute to generate — you can leave after you tap Create. Replacing a picture keeps the previous one so Kyle can switch it back. Recaps need a saved AI character or face photo to show this player and their pets.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                SitePetCharactersView(playerName: canonicalName)
+                    .id(canonicalName)
                 if auth.isAdmin, !aiVersions.isEmpty {
                     SiteListSection("Previous pictures") {
                         SiteLimitedRows(aiVersions) { version in
@@ -1280,15 +1282,15 @@ struct SiteAIRosterView: View {
                         }
                         VStack(alignment: .leading, spacing: 4) {
                             Text(player.name).font(.headline)
-                            Text("Edit photo & look")
+                            Text("Edit profile & pets")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             HStack(spacing: 6) {
-                                Image(systemName: player.isReadyForIllustration ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                                Image(systemName: ready(player) ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                                 Text(readyText(for: player))
                             }
                             .font(.caption)
-                            .foregroundStyle(player.isReadyForIllustration ? .green : .orange)
+                            .foregroundStyle(ready(player) ? .green : .orange)
                             if let traits = player.aiImageTraits, !traits.isEmpty {
                                 Text(traits.joined(separator: " · "))
                                     .font(.caption)
@@ -1362,7 +1364,7 @@ struct SiteAIRosterView: View {
     private var rosterHint: String {
         switch kind {
         case .recap:
-            return "Tap a player to edit their face photo, signature look, and AI character. Players need a photo, signature look, or saved AI character to appear in the illustration. If someone has no AI character yet, the group picture uses their face photo. Players with none of those are left out."
+            return "Tap a player to edit their face photo, signature look, AI character or pets. A player needs a face photo or AI character to appear. Their linked pets join them automatically."
         case .flyer:
             return "Tap a player to edit their face photo, signature look, and AI character. Flyers use a saved AI character when one exists; otherwise they need a face photo. When it’s ready, save the picture to Photos."
         }
@@ -1375,12 +1377,18 @@ struct SiteAIRosterView: View {
         }
     }
 
-    private func readyText(for player: SitePlayer) -> String {
+    private func ready(_ player: SitePlayer) -> Bool {
         switch kind {
-        case .recap:
-            return player.isReadyForIllustration ? "Ready for illustration" : "Needs photo or signature look"
-        case .flyer:
-            return player.isReadyForIllustration ? "Ready for flyer" : "Needs face photo or AI character"
+        case .recap: return !(player.aiImageUrl ?? "").isEmpty || !(player.photoUrl ?? "").isEmpty
+        case .flyer: return player.isReadyForIllustration
+        }
+    }
+
+    private func readyText(for player: SitePlayer) -> String {
+        guard ready(player) else { return "Needs face photo or AI character" }
+        switch kind {
+        case .recap: return "Ready for illustration"
+        case .flyer: return "Ready for flyer"
         }
     }
 
@@ -1479,7 +1487,7 @@ struct SiteAIStyleView: View {
                 Text("Illustration")
                     .font(.headline)
                     .padding(.top, 8)
-                Text("Include one AI-generated group illustration, or publish text only. Uses each player's saved AI character when they have one; otherwise face photos and/or signature looks. Players with none of those are left out.")
+                Text("The illustration uses each player’s saved AI character or face photo and includes their linked pets automatically. Choose Text only to skip the picture.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 HStack(spacing: 10) {

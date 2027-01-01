@@ -36,8 +36,9 @@ struct LocalGamesTests {
         let saved = restored.games.last!
         let savedAt = saved.savedAt!
         precondition(saved.recentLocation(for: "alice", now: savedAt) == "Beach")
-        precondition(saved.recentLocation(for: "alice", now: savedAt.addingTimeInterval(3599)) == "Beach")
-        precondition(saved.recentLocation(for: "alice", now: savedAt.addingTimeInterval(3600)) == nil)
+        precondition(saved.recentLocation(for: "alice", now: savedAt.addingTimeInterval(3600)) == "Beach")
+        precondition(saved.recentLocation(for: "alice", now: savedAt.addingTimeInterval(7199)) == "Beach")
+        precondition(saved.recentLocation(for: "alice", now: savedAt.addingTimeInterval(7200)) == nil)
         precondition(saved.recentLocation(for: "alice", now: savedAt.addingTimeInterval(-1)) == nil)
         precondition(saved.recentLocation(for: "bob", now: savedAt) == nil)
         var rejectedGame = saved

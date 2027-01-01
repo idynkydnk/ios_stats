@@ -24,8 +24,9 @@ nonisolated struct SiteLocalGame: Codable, Identifiable {
 
     var fields: [String: Any] { (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:] }
     func recentLocation(for username: String?, now: Date = Date()) -> String? {
+        let reuseInterval: TimeInterval = 2 * 60 * 60
         guard owner == username, !needsAttention, let savedAt,
-              (0..<3600).contains(now.timeIntervalSince(savedAt)) else { return nil }
+              (0..<reuseInterval).contains(now.timeIntervalSince(savedAt)) else { return nil }
         // An explicitly skipped location is a choice too.
         return fields["location"] as? String
     }
