@@ -15,6 +15,11 @@
   },
   "venues": [
     {
+      "place": "Swanson Beach Volleyball Complex", "town": "San Luis Obispo", "state": "California",
+      "aliases": ["Swanson Beach Volleyball", "Cal Poly Swanson Beach Volleyball Complex"],
+      "bounds": [35.2980901, -120.6586236, 35.2986603, -120.6580170]
+    },
+    {
       "place": "Forest Park", "town": "Gainesville", "state": "Florida",
       "aliases": ["Abby Wambach Park"],
       "bounds": [29.63598, -82.39165, 29.63674, -82.39104]

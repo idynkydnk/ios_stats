@@ -122,6 +122,15 @@ final class SiteGameLocation: NSObject, ObservableObject, @preconcurrency CLLoca
         if source === manager { cancel(unavailable) }
     }
 
+    private static func publicCourts() async throws -> SiteGameLocationLabel? {
+        let url = PythonAnywhereClient.shared.baseURL.appendingPathComponent("api/game-location/public-courts")
+        var request = URLRequest(url: url, timeoutInterval: 2.5)
+        request.httpShouldHandleCookies = false
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return try JSONDecoder().decode(SiteGameLocationLabel.self, from: data)
+    }
+
     func locationManager(_ source: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard source === manager else { return }
         guard let fix = locations.last, (0...150).contains(fix.horizontalAccuracy),
@@ -144,6 +153,17 @@ final class SiteGameLocation: NSObject, ObservableObject, @preconcurrency CLLoca
         lookupTask = Task { [weak self] in
             guard self?.manager === source else { return }
             let point = fix.coordinate
+            // Download public courts only. The GPS fix stays on this device.
+            if fix.horizontalAccuracy <= 50,
+               let publicMap = try? await Self.publicCourts(),
+               let venue = publicMap.nearby(latitude: point.latitude, longitude: point.longitude,
+                                            accuracy: fix.horizontalAccuracy), venue.bounds != nil {
+                guard !Task.isCancelled, self?.manager === source else { return }
+                self?.accept(venue.label)
+                self?.showsMapCredit = true
+                return
+            }
+            guard !Task.isCancelled, self?.manager === source else { return }
             if let cell = catalog.lookupCell(latitude: point.latitude, longitude: point.longitude,
                                               accuracy: fix.horizontalAccuracy),
                let place = try? await PythonAnywhereClient.shared.nearbyVenue(cell: cell),

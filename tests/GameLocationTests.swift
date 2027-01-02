@@ -8,6 +8,10 @@ struct GameLocationTests {
         let park = "Forest Park, Gainesville, Florida, USA"
         let uvs = "University Village South, Gainesville, Florida, USA"
         let town = "Gainesville, Florida, USA"
+        let swanson = "Swanson Beach Volleyball Complex, San Luis Obispo, California, USA"
+        precondition(catalog.nearby(latitude: 35.29836, longitude: -120.65835, accuracy: 10)?.label == swanson)
+        precondition(catalog.nearby(latitude: 35.29724, longitude: -120.65957, accuracy: 10) == nil)
+        precondition(catalog.nearby(latitude: 35.29836, longitude: -120.65835, accuracy: 51) == nil)
         precondition(catalog.needsVenue(town))
         precondition(catalog.needsVenue(""))
         precondition(catalog.needsVenue("Gainesville"))

@@ -12,7 +12,10 @@ nonisolated struct SiteGameLocationLabel: Decodable {
         let lookupArea: [Double]?
         let neighborhood: [Double]?
 
-        var label: String { [place, town, state, "USA"].joined(separator: ", ") }
+        var country: String? = nil
+        var label: String {
+            [place, town, state, country ?? "USA"].filter { !$0.isEmpty }.joined(separator: ", ")
+        }
 
         func coversTown(_ lat: Double, _ lon: Double) -> Bool {
             guard let box = lookupArea, box.count == 4 else { return false }
